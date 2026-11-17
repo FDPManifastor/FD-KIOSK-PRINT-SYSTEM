@@ -22,7 +22,11 @@
       freeText: 'Geen tijdslimiet',
       freeScope: 'Computergebruik zonder kosten · printen wordt apart gerekend',
       freeEndedText: 'Vraag een medewerker om opnieuw te beginnen',
-      scope: 'Opstartkosten + computergebruik · excl. printen'
+      scope: 'Opstartkosten + computergebruik · excl. printen',
+      scopePrints: 'Opstartkosten + computergebruik + printjes',
+      prints: '{n} printjes',
+      print1: '1 printje',
+      freeScopePrints: 'Computergebruik zonder kosten · printjes worden gerekend'
     },
     en: {
       label: 'Time used',
@@ -38,7 +42,11 @@
       freeText: 'No time limit',
       freeScope: 'Computer use free of charge · printing is charged separately',
       freeEndedText: 'Ask a staff member to start again',
-      scope: 'Start-up fee + computer use · excl. printing'
+      scope: 'Start-up fee + computer use · excl. printing',
+      scopePrints: 'Start-up fee + computer use + prints',
+      prints: '{n} prints',
+      print1: '1 print',
+      freeScopePrints: 'Computer use free of charge · prints are charged'
     }
   };
 
@@ -101,6 +109,10 @@
     '.fdp-station-timer--free{background:rgba(30,64,175,.95)}',
     '.fdp-station-timer--free .fdp-station-timer__cost{color:#bfdbfe}',
     '.fdp-station-timer--paused .fdp-station-timer__cost{color:#fff}',
+    '.fdp-station-timer__prints{display:flex;justify-content:space-between;gap:1rem;margin:.55rem 0 0;padding:.4rem .6rem;border-radius:.6rem;background:rgba(255,255,255,.1);font-size:.85rem;font-weight:800}',
+    '.fdp-station-timer__prints[hidden]{display:none}',
+    '.fdp-station-timer__prints.is-bump{animation:fdpPrintBump .6s ease}',
+    '@keyframes fdpPrintBump{0%{background:rgba(52,211,153,.6);transform:scale(1.04)}100%{background:rgba(255,255,255,.1);transform:none}}',
     '.fdp-station-timer__dot{display:inline-block;width:.5rem;height:.5rem;border-radius:999px;background:#34d399;margin-right:.4rem;',
     'animation:fdpTimerPulse 1.6s ease-in-out infinite}',
     '@keyframes fdpTimerPulse{0%,100%{opacity:1}50%{opacity:.3}}'
@@ -113,6 +125,27 @@
   box.setAttribute('role', 'status');
   box.setAttribute('aria-live', 'off');
   document.body.appendChild(box);
+
+  // Printjes (alleen stations waar de printer wordt uitgelezen).
+  function printInfo() {
+    return station && station.printCounting && station.prints ? station.prints : null;
+  }
+
+  function printsText(p) {
+    return p.pages === 1 ? t('print1') : t('prints').replace('{n}', p.pages);
+  }
+
+  function printsRow(p) {
+    return '<p class="fdp-station-timer__prints" data-part="prints"' + (p ? '' : ' hidden') + '><span>&#128424; <span data-part="prints-n">' + (p ? printsText(p) : '') + '</span></span><span data-part="prints-c">' + (p ? euro(p.cents) : '') + '</span></p>';
+  }
+
+  function scopeText(free) {
+    const counting = station && station.printCounting;
+    if (free) return counting ? t('freeScopePrints') : t('freeScope');
+    return counting ? t('scopePrints') : t('scope');
+  }
+
+  let lastPages = null;
 
   function render() {
     if (station.status !== 'active' && station.status !== 'paused' && station.status !== 'stopped') {
@@ -130,10 +163,11 @@
         + '<div><p class="fdp-station-timer__label">' + t('endedTitle') + '</p>'
         + '<p class="fdp-station-timer__time">' + duration(station.elapsedMs) + '</p></div>'
         + '<div><p class="fdp-station-timer__label" style="text-align:right">' + t('total') + '</p>'
-        + '<p class="fdp-station-timer__cost">' + (station.free ? t('freeCost') : euro(station.costCents)) + '</p></div>'
+        + '<p class="fdp-station-timer__cost">' + (station.free && !station.costCents ? t('freeCost') : euro(station.costCents)) + '</p></div>'
         + '</div>'
+        + (printInfo() && printInfo().pages ? printsRow(printInfo()) : '')
         + '<p class="fdp-station-timer__next" style="color:#fff">' + (station.free ? t('freeEndedText') : t('endedText')) + '</p>'
-        + '<p class="fdp-station-timer__scope">' + (station.free ? t('freeScope') : t('scope')) + '</p>';
+        + '<p class="fdp-station-timer__scope">' + scopeText(station.free) + '</p>';
       return;
     }
 
@@ -158,11 +192,26 @@
           : (free
             ? '<p class="fdp-station-timer__next">' + t('freeText') + '<span data-part="next" hidden></span></p>'
             : '<p class="fdp-station-timer__next">' + t('next').replace('{price}', euro(station.pricing.stepCents)) + ' <span data-part="next"></span></p>'))
-        + '<p class="fdp-station-timer__scope">' + (free ? t('freeScope') : t('scope')) + '</p>';
+        + (station.printCounting ? printsRow(printInfo()) : '')
+        + '<p class="fdp-station-timer__scope">' + scopeText(free) + '</p>';
     }
 
     box.querySelector('[data-part="time"]').textContent = duration(elapsed);
-    box.querySelector('[data-part="cost"]').textContent = free ? t('freeCost') : euro(price.costCents);
+    const prints = printInfo();
+    const printCents = prints ? prints.cents : 0;
+    box.querySelector('[data-part="cost"]').textContent = free ? (printCents ? euro(printCents) : t('freeCost')) : euro(price.costCents + printCents);
+    const row = box.querySelector('[data-part="prints"]');
+    if (row) {
+      row.hidden = !prints || !prints.pages;
+      if (prints) {
+        row.querySelector('[data-part="prints-n"]').textContent = printsText(prints);
+        row.querySelector('[data-part="prints-c"]').textContent = euro(prints.cents);
+        if (lastPages !== null && prints.pages > lastPages) {
+          row.classList.remove('is-bump'); void row.offsetWidth; row.classList.add('is-bump');
+        }
+        lastPages = prints.pages;
+      }
+    }
     box.querySelector('[data-part="next"]').textContent = duration(price.msUntilNext);
   }
 

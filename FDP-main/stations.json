@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Eén plek voor alle stations. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
+  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. Eén plek voor alle stations. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
   "defaults": {
     "pricing": { "baseCents": 95, "baseMinutes": 10, "stepCents": 5, "stepMinutes": 1 },
     "selfFinish": true,
@@ -8,7 +8,15 @@
     "idleMinutes": 10,
     "idleCountdownSeconds": 60,
     "sessionLog": true,
-    "finishAlert": true
+    "finishAlert": true,
+    "printCounting": false,
+    "freeSessionCoversPrints": false,
+    "printPricing": {
+      "bwA4": { "label": "zwart-wit A4", "tiers": [[150, 15], [300, 13], [500, 11], [750, 10], [1000, 9], [null, 7]] },
+      "bwA3": { "label": "zwart-wit A3", "tiers": [[150, 30], [300, 25], [500, 22], [750, 20], [1000, 18], [null, 14]] },
+      "colorA4": { "label": "kleur A4", "tiers": [[50, 49], [75, 45], [99, 40], [249, 35], [499, 30], [999, 27], [null, 25]] },
+      "colorA3": { "label": "kleur A3", "tiers": [[50, 98], [75, 90], [99, 80], [249, 70], [499, 60], [999, 54], [null, 50]] }
+    }
   },
   "locations": {
     "amsterdam": { "label": "Amsterdam" },
@@ -25,6 +33,6 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht" },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true }
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCounting": true }
   ]
 }

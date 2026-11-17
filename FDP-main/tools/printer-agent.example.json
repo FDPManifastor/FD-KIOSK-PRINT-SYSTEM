@@ -1,0 +1,9 @@
+{
+  "_uitleg": "Kopieer dit bestand naar printer-agent.json. 'key' is de printersleutel uit de beheerpagina (Links voor de locaties > Printerkoppeling). Per station het IP-adres van zijn eigen printer. SNMP moet aan staan op de printer (Canon: Instellingen > Netwerk > SNMP, community 'public', alleen lezen).",
+  "server": "https://fd-kiosk-print-system.onrender.com",
+  "key": "PLAK-HIER-DE-PRINTERSLEUTEL",
+  "intervalSeconds": 5,
+  "printers": [
+    { "folder": "test_copy1", "host": "192.168.1.50", "community": "public", "model": "canon" }
+  ]
+}

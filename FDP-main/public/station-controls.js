@@ -60,6 +60,8 @@
     '.st-dot{display:inline-block;width:.45rem;height:.45rem;border-radius:50%;background:#fff;margin-right:.3rem;vertical-align:middle;',
     'animation:stPulse 1.4s ease-in-out infinite}',
     '@keyframes stPulse{0%,100%{opacity:1}50%{opacity:.25}}',
+    '.st-prints{margin:-.2rem 0 .5rem;font-size:.78rem;font-weight:700;color:#374151}',
+    '.st-prints__off{display:inline-block;margin-left:.3rem;border-radius:.3rem;background:#fee2e2;color:#b91c1c;padding:0 .3rem;font-size:.7rem}',
     '.st-error{margin:0 0 1rem;border-radius:.6rem;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:600;font-size:.85rem;padding:.6rem .8rem}'
   ].join('');
   document.head.appendChild(style);
@@ -150,7 +152,7 @@
     if (free && station.status === 'stopped') label = 'Klaar';
     // Knop voor een vrije sessie (geen tijdslimiet, geen kosten), alleen waar de server dat toestaat.
     const freeBtn = station.freeSessionAllowed ? button('start-free', folder, 'st-free', 'Vrije sessie') : '';
-    const head = '<div class="st-head"><span>Tijd · excl. printen</span><span class="st-badge">'
+    const head = '<div class="st-head"><span>' + (station.printCounting ? 'Tijd + printjes' : 'Tijd · excl. printen') + '</span><span class="st-badge">'
       + (station.status === 'active' ? '<span class="st-dot"></span>' : '') + label + '</span></div>';
 
     if (station.status === 'idle') {
@@ -161,7 +163,8 @@
       };
     }
 
-    const nums = '<div class="st-nums"><span class="st-time" data-st-time></span><span class="st-cost" data-st-cost></span></div>';
+    const nums = '<div class="st-nums"><span class="st-time" data-st-time></span><span class="st-cost" data-st-cost></span></div>'
+      + (station.printCounting ? '<p class="st-prints" data-st-prints></p>' : '');
 
     if (station.status === 'stopped') {
       const done = customerDone(station);
@@ -170,7 +173,7 @@
         html: head.replace('>Afrekenen<', done ? '>Klant klaar<' : '>Afrekenen<')
           + (done ? '<div class="st-done"><span>✋</span><div>Klant is klaar' + (free ? '' : ' · afrekenen') + '<small data-st-ago></small></div></div>' : '')
           + nums + '<p class="st-sub">' + clock(station.startedAt) + ' - ' + clock(station.stoppedAt) + (free ? ' · vrije sessie' : ' · te betalen') + (station.stoppedBy === 'customer' ? ' · klant heeft afgerond' : '') + '</p>'
-          + (free ? '' : '<p class="st-sub" style="margin-top:-.4rem">Alleen tijd · excl. printen</p>')
+          + (free || station.printCounting ? '' : '<p class="st-sub" style="margin-top:-.4rem">Alleen tijd · excl. printen</p>')
           + '<div class="st-actions">' + button('start', folder, 'st-on', 'Aan') + freeBtn + button('reset', folder, 'st-clear', free ? 'Vrijmaken' : 'Betaald') + '</div>'
       };
     }
@@ -292,7 +295,16 @@
     if (timeEl) timeEl.textContent = duration(elapsed);
     const agoEl = panel.el.querySelector('[data-st-ago]');
     if (agoEl) agoEl.textContent = 'Klaar om ' + clock(station.stoppedAt) + ' · ' + ago(station.stoppedAt);
-    if (costEl) costEl.textContent = station.free ? 'Vrij' : euro(station.status === 'stopped' ? station.costCents : costCents(elapsed, station.pricing));
+    const prints = station.printCounting && station.prints ? station.prints : null;
+    const cents = station.status === 'stopped' ? station.costCents
+      : (station.free ? 0 : costCents(elapsed, station.pricing)) + (prints ? prints.cents : 0);
+    if (costEl) costEl.textContent = station.free && !cents ? 'Vrij' : euro(cents);
+    const printsEl = panel.el.querySelector('[data-st-prints]');
+    if (printsEl) {
+      const p = prints || { pages: 0, cents: 0 };
+      printsEl.innerHTML = '🖨 ' + p.pages + ' printje' + (p.pages === 1 ? '' : 's') + ' · ' + euro(p.cents)
+        + (station.printer && !station.printer.connected ? '<span class="st-prints__off">printer niet verbonden</span>' : '');
+    }
   }
 
   // De sleutel komt uit de link van de locatie of de beheerlink (window.FDPAccess).

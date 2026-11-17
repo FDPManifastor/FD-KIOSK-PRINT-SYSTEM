@@ -18,7 +18,7 @@
   .bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:1.4rem 0 1rem}
   .bar button,.bar select{font:inherit;font-weight:800;border:1px solid var(--line);background:#fff;border-radius:.6rem;padding:.55rem .9rem;min-height:44px;cursor:pointer}
   .bar .day{font-size:1.25rem;font-weight:900;margin-right:auto}
-  .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin-bottom:1.4rem}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin-bottom:1.4rem}
   .tile{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1rem}
   .tile small{display:block;font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
   .tile strong{display:block;margin-top:.3rem;font-size:1.8rem;font-weight:900;font-variant-numeric:tabular-nums}
@@ -37,6 +37,7 @@
   tr.total td{font-weight:900;background:#fef2f2}
   .tag{display:inline-block;border-radius:999px;padding:.08rem .5rem;font-size:.72rem;font-weight:800;color:#fff;background:#71717a}
   .tag--free{background:var(--blue)}.tag--customer{background:var(--green)}.tag--idle{background:#ea580c}
+  #table{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:1rem}
   .empty{padding:2rem;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:1rem}
   .note{color:var(--muted);font-size:.85rem;margin:1rem 0 2rem}
   .error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:.6rem;padding:.7rem .9rem;font-weight:700}
@@ -59,11 +60,13 @@
   <section class="tiles">
     <div class="tile"><small>Sessies</small><strong id="t-sessions">–</strong></div>
     <div class="tile"><small>Totale tijd</small><strong id="t-time">–</strong></div>
-    <div class="tile tile--money"><small>Opbrengst tijd</small><strong id="t-revenue">–</strong></div>
+    <div class="tile tile--money"><small>Opbrengst</small><strong id="t-revenue">–</strong></div>
     <div class="tile"><small>Vrije sessies</small><strong id="t-free">–</strong></div>
+    <div class="tile"><small>Printjes</small><strong id="t-pages">–</strong></div>
+    <div class="tile tile--money"><small>Waarvan printjes</small><strong id="t-printcents">–</strong></div>
   </section>
   <div id="table"></div>
-  <p class="note">Alleen afgeronde sessies (gestopt door klant of medewerker). Opbrengst is alleen computergebruik, excl. printen. Tik op een station voor de losse sessies. Dag volgens Nederlandse tijd.</p>
+  <p class="note">Alleen afgeronde sessies (gestopt door klant of medewerker). Opbrengst is computergebruik plus de getelde printjes (bij stations waar de printer wordt uitgelezen). Tik op een station voor de losse sessies. Dag volgens Nederlandse tijd.</p>
 </main>
 <script>
 (function () {
@@ -99,6 +102,8 @@
     document.getElementById('t-time').textContent = dur(data.totals.totalMs);
     document.getElementById('t-revenue').textContent = euro(data.totals.revenueCents);
     document.getElementById('t-free').textContent = data.totals.freeSessions;
+    document.getElementById('t-pages').textContent = data.totals.printPages || 0;
+    document.getElementById('t-printcents').textContent = euro(data.totals.printCents || 0);
 
     if (!data.stations.length) {
       document.getElementById('table').innerHTML = '<div class="empty">Nog geen stations met dagoverzicht.</div>';
@@ -106,23 +111,23 @@
     }
     var rows = data.stations.map(function (st) {
       var row = '<tr class="station' + (open[st.folder] ? ' open' : '') + '" data-folder="' + st.folder + '"><td><strong>' + esc(st.name) + '</strong></td>'
-        + '<td class="num">' + st.sessions + '</td><td class="num">' + dur(st.totalMs) + '</td><td class="num"><strong>' + euro(st.revenueCents) + '</strong></td>'
-        + '<td class="num">' + st.freeSessions + '</td><td class="num hide-sm">' + st.customerFinished + '</td><td class="num hide-sm">' + st.idlePauses + '</td></tr>';
+        + '<td class="num">' + st.sessions + '</td><td class="num">' + dur(st.totalMs) + '</td><td class="num"><strong>' + euro(st.revenueCents) + '</strong></td><td class="num">' + (st.printPages || 0) + ' <small style="color:#71717a">(' + euro(st.printCents || 0) + ')</small></td>'
+        + '<td class="num hide-sm">' + st.freeSessions + '</td><td class="num hide-sm">' + st.customerFinished + '</td><td class="num hide-sm">' + st.idlePauses + '</td></tr>';
       if (open[st.folder]) {
-        row += '<tr class="detail"><td colspan="7">' + (st.list.length
-          ? '<table><thead><tr><th>Tijd</th><th class="num">Duur</th><th class="num">Bedrag</th><th>Afgerond door</th></tr></thead><tbody>'
+        row += '<tr class="detail"><td colspan="8">' + (st.list.length
+          ? '<table><thead><tr><th>Tijd</th><th class="num">Duur</th><th class="num">Printjes</th><th class="num">Bedrag</th><th>Afgerond door</th></tr></thead><tbody>'
             + st.list.map(function (e) {
               var tags = (e.free ? '<span class="tag tag--free">Vrij</span> ' : '')
                 + (e.stoppedBy === 'customer' ? '<span class="tag tag--customer">Klant</span>' : '<span class="tag">Medewerker</span>')
                 + (e.idlePauses ? ' <span class="tag tag--idle">' + e.idlePauses + '× inactief</span>' : '');
-              return '<tr><td>' + clock(e.startedAt) + ' – ' + clock(e.stoppedAt) + '</td><td class="num">' + dur(e.elapsedMs) + '</td><td class="num">' + (e.free ? 'Vrij' : euro(e.costCents)) + '</td><td>' + tags + '</td></tr>';
+              return '<tr><td>' + clock(e.startedAt) + ' – ' + clock(e.stoppedAt) + '</td><td class="num">' + dur(e.elapsedMs) + '</td><td class="num">' + (e.prints ? e.prints.pages + ' (' + euro(e.prints.cents) + ')' : '–') + '</td><td class="num">' + (e.free && !e.costCents ? 'Vrij' : euro(e.costCents)) + '</td><td>' + tags + '</td></tr>';
             }).join('') + '</tbody></table>'
           : '<p style="padding:.8rem 2rem;margin:0;color:#71717a">Geen sessies op deze dag.</p>') + '</td></tr>';
       }
       return row;
     }).join('');
-    document.getElementById('table').innerHTML = '<table><thead><tr><th>Station</th><th class="num">Sessies</th><th class="num">Tijd</th><th class="num">Opbrengst</th><th class="num">Vrij</th><th class="num hide-sm">Zelf klaar</th><th class="num hide-sm">Inactief</th></tr></thead><tbody>'
-      + rows + '<tr class="total"><td>Totaal</td><td class="num">' + data.totals.sessions + '</td><td class="num">' + dur(data.totals.totalMs) + '</td><td class="num">' + euro(data.totals.revenueCents) + '</td><td class="num">' + data.totals.freeSessions + '</td><td class="hide-sm"></td><td class="hide-sm"></td></tr></tbody></table>';
+    document.getElementById('table').innerHTML = '<table><thead><tr><th>Station</th><th class="num">Sessies</th><th class="num">Tijd</th><th class="num">Opbrengst</th><th class="num">Printjes</th><th class="num hide-sm">Vrij</th><th class="num hide-sm">Zelf klaar</th><th class="num hide-sm">Inactief</th></tr></thead><tbody>'
+      + rows + '<tr class="total"><td>Totaal</td><td class="num">' + data.totals.sessions + '</td><td class="num">' + dur(data.totals.totalMs) + '</td><td class="num">' + euro(data.totals.revenueCents) + '</td><td class="num">' + (data.totals.printPages || 0) + '</td><td class="num hide-sm">' + data.totals.freeSessions + '</td><td class="hide-sm"></td><td class="hide-sm"></td></tr></tbody></table>';
   }
 
   async function load() {

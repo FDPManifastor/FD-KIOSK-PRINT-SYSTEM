@@ -73,6 +73,11 @@
         + '<a class="fdp-links__btn fdp-links__btn--open" href="' + loc.path + '" target="_blank" rel="noopener">Open</a>'
         + '</div>';
     }).join('')
+    + (access.printerKey ? '<div class="fdp-links__row">'
+      + '<span class="fdp-links__name">Printer&shy;koppeling</span>'
+      + '<span class="fdp-links__url" title="Sleutel voor printer-agent.json">' + access.printerKey + '</span>'
+      + '<button type="button" class="fdp-links__btn fdp-links__btn--copy" data-copy="' + access.printerKey + '">Kopieer link</button>'
+      + '</div>' : '')
     + '<div class="fdp-links__row">'
     + '<span class="fdp-links__name">Bestanden</span>'
     + '<span class="fdp-links__url">Alle geüploade bestanden van alle stations (alleen voor jou)</span>'

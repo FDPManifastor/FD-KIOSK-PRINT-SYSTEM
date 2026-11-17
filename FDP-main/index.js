@@ -1087,14 +1087,142 @@ function saveStationSessions() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Printjes tellen (stations met "printCounting" in stations.json)
+//
+// Elke computer heeft een eigen printer. Het hulpprogramma tools/printer-agent.js
+// draait in de winkel, leest via SNMP de tellers van de printer uit
+// (zwart-wit/kleur, A4/A3) en stuurt ze naar POST /printer-agent/report.
+// Printjes van een klant = tellerstand nu - tellerstand bij de start.
+// Na "klaar" tellen nog 2 minuten mee (printjes die nog uit de printer komen).
+// ---------------------------------------------------------------------------
+const printTypes = ['bwA4', 'bwA3', 'colorA4', 'colorA3'];
+const printerLatest = new Map(); // folder -> { counters, at, error }
+const printerFreshMs = 60 * 1000;
+const printerConnectedMs = 30 * 1000;
+const printGraceAfterStopMs = 2 * 60 * 1000;
+
+function printCountingFor(folder) {
+  const settings = stationSetting(folder);
+  return !!(settings && settings.printCounting);
+}
+
+function printPricingFor(folder) {
+  const settings = stationSetting(folder);
+  return (settings && settings.printPricing) || stationConfig.defaults.printPricing || {};
+}
+
+// Staffelprijs: de prijs per pagina hangt af van het aantal van die soort.
+function printUnitCents(tiers, count) {
+  for (const [upTo, cents] of tiers || []) {
+    if (upTo === null || count <= upTo) return cents;
+  }
+  return 0;
+}
+
+function calculatePrints(folder, counts) {
+  const pricing = printPricingFor(folder);
+  const lines = printTypes.map((type) => {
+    const count = counts[type] || 0;
+    const unitCents = printUnitCents(pricing[type] && pricing[type].tiers, count);
+    return { type, label: (pricing[type] && pricing[type].label) || type, count, unitCents, cents: count * unitCents };
+  });
+  return {
+    counts,
+    lines: lines.filter((line) => line.count > 0),
+    pages: lines.reduce((sum, line) => sum + line.count, 0),
+    cents: lines.reduce((sum, line) => sum + line.cents, 0)
+  };
+}
+
+function printerStatus(folder) {
+  if (!printCountingFor(folder)) return null;
+  const latest = printerLatest.get(folder);
+  return {
+    connected: !!(latest && !latest.error && Date.now() - latest.at < printerConnectedMs),
+    lastSeen: latest ? latest.at : null,
+    error: latest && latest.error ? latest.error : null
+  };
+}
+
+function describePrints(folder, session) {
+  if (!printCountingFor(folder) || !session) return null;
+  const counts = {};
+  printTypes.forEach((type) => {
+    const base = session.printBase ? session.printBase[type] : null;
+    const now = session.printNow ? session.printNow[type] : null;
+    counts[type] = Number.isFinite(base) && Number.isFinite(now) ? Math.max(0, now - base) : 0;
+  });
+  const result = calculatePrints(folder, counts);
+  if (session.free && stationSetting(folder).freeSessionCoversPrints) result.cents = 0;
+  result.started = !!session.printBase;
+  return result;
+}
+
+function cleanCounters(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const counters = {};
+  for (const type of printTypes) {
+    const value = Number(raw[type]);
+    if (!Number.isFinite(value) || value < 0) return null;
+    counters[type] = Math.floor(value);
+  }
+  return counters;
+}
+
+app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) => {
+  const key = String(req.get('x-printer-key') || '');
+  if (!key || !sameSecret(key, accessKeys.printer)) return res.status(401).json({ error: 'Onjuiste printersleutel.' });
+  const reports = Array.isArray(req.body && req.body.reports) ? req.body.reports : [];
+  const now = Date.now();
+  const result = {};
+  let changed = false;
+  reports.slice(0, 50).forEach((report) => {
+    const folder = report && report.folder;
+    if (!isValidFolder(folder) || !printCountingFor(folder)) {
+      result[folder] = { ok: false, error: 'Station telt geen printjes.' };
+      return;
+    }
+    const counters = cleanCounters(report.counters);
+    if (!counters) {
+      printerLatest.set(folder, { ...(printerLatest.get(folder) || {}), at: now, error: String(report.error || 'Geen tellerstand') });
+      result[folder] = { ok: false, error: 'Geen geldige tellerstand.' };
+      return;
+    }
+    printerLatest.set(folder, { counters, at: now, error: null });
+    const session = stationSessions.get(folder);
+    const counting = session && (!session.stoppedAt || now - session.stoppedAt < printGraceAfterStopMs);
+    if (counting) {
+      if (!session.printBase) {
+        session.printBase = { ...counters };
+        changed = true;
+      } else if (printTypes.some((type) => counters[type] < session.printBase[type])) {
+        // Teller ging terug (printer vervangen of gereset): tel verder vanaf de nieuwe stand.
+        const sofar = describePrints(folder, session).counts;
+        session.printBase = Object.fromEntries(printTypes.map((type) => [type, counters[type] - sofar[type]]));
+        changed = true;
+      }
+      if (!session.printNow || printTypes.some((type) => session.printNow[type] !== counters[type])) {
+        session.printNow = { ...counters };
+        changed = true;
+      }
+    }
+    result[folder] = { ok: true, status: session ? describeStation(folder).status : 'idle' };
+  });
+  if (changed) saveStationSessions();
+  return res.json({ ok: true, serverNow: now, stations: result });
+});
+
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
   const elapsedMs = sessionElapsedMs(session, now);
+  const timeCents = session.free ? 0 : calculateStationCostCents(elapsedMs, pricingFor(folder));
+  const prints = describePrints(folder, session);
   let status = 'active';
   if (session.stoppedAt) status = 'stopped';
   else if (session.pausedAt) status = 'paused';
@@ -1108,7 +1236,9 @@ function describeStation(folder) {
     pausedBy: session.pausedAt ? (session.pausedBy || 'staff') : null,
     elapsedMs,
     free: !!session.free,
-    costCents: session.free ? 0 : calculateStationCostCents(elapsedMs, pricingFor(folder)),
+    timeCents,
+    prints,
+    costCents: timeCents + (prints ? prints.cents : 0),
     stoppedBy: session.stoppedBy || null
   };
 }
@@ -1140,7 +1270,8 @@ const accessKeyEnvNames = {
   owner: 'OWNER_ACCESS_KEY',
   amsterdam: 'ACCESS_KEY_AMSTERDAM',
   utrecht: 'ACCESS_KEY_UTRECHT',
-  hoogvliet: 'ACCESS_KEY_HOOGVLIET'
+  hoogvliet: 'ACCESS_KEY_HOOGVLIET',
+  printer: 'PRINTER_AGENT_KEY'
 };
 const accessKeyFile = path.join('uploads', '.access-keys.json');
 const accessKeys = loadAccessKeys();
@@ -1248,6 +1379,10 @@ function requireTimerFolder(req, res) {
 }
 
 loadStationSessions();
+// Sessies die bij een herstart nog op het dagoverzicht wachtten, alsnog wegschrijven.
+setTimeout(() => stationSessions.forEach((session, folder) => {
+  if (session.logPending && session.stoppedAt && Date.now() - session.stoppedAt > printGraceAfterStopMs) flushSessionLog(folder);
+}), 1000).unref();
 
 // Public status, polled by the kiosk screen of that station.
 app.get('/station/status/:folder', (req, res) => {
@@ -1319,6 +1454,7 @@ app.get('/beheer/:key', (req, res) => {
   return sendOverview(res, {
     key: req.params.key,
     role: 'owner',
+    printerKey: accessKeys.printer,
     locations: Object.keys(stationLocations).map((loc) => ({
       id: loc,
       label: stationLocations[loc].label,
@@ -1354,9 +1490,17 @@ app.post('/backoffice/api/stations/:folder/start', (req, res) => {
     return res.status(403).json({ error: 'Vrije sessie is voor dit station nog niet beschikbaar.', station: describeStation(folder) });
   }
 
+  flushSessionLog(folder);
   // Privacy: begin elke klant met een lege map, zonder bestanden van de vorige klant.
   clearFolderFiles(folder);
-  stationSessions.set(folder, { startedAt: Date.now(), stoppedAt: null, pausedAt: null, pausedTotalMs: 0, free: !!free });
+  const newSession = { startedAt: Date.now(), stoppedAt: null, pausedAt: null, pausedTotalMs: 0, free: !!free };
+  // Printjes tellen vanaf de tellerstand van dit moment (als de printer net is uitgelezen).
+  const latest = printerLatest.get(folder);
+  if (printCountingFor(folder) && latest && Date.now() - latest.at < printerFreshMs) {
+    newSession.printBase = { ...latest.counters };
+    newSession.printNow = { ...latest.counters };
+  }
+  stationSessions.set(folder, newSession);
   saveStationSessions();
   console.log(`Station ${folder} vrijgegeven${free ? ' (vrije sessie)' : ''}.`);
   return res.json({ ok: true, station: describeStation(folder) });
@@ -1384,9 +1528,12 @@ function stopStationSession(folder, current, by) {
   current.stoppedAt = stopTime;
   current.stoppedBy = by;
   current.pausedBy = null;
+  // In het dagoverzicht zetten zodra de laatste printjes binnen zijn (of bij Betaald / nieuwe klant).
+  current.logPending = true;
   saveStationSessions();
   const station = describeStation(folder);
-  logFinishedSession(folder, current, station);
+  const startedAt = current.startedAt;
+  setTimeout(() => flushSessionLog(folder, startedAt), (printCountingFor(folder) ? printGraceAfterStopMs : 0) + 1000).unref();
   console.log(`Station ${folder} gestopt (${by}) na ${Math.round(station.elapsedMs / 1000)}s, kosten ${station.costCents} cent.`);
   return station;
 }
@@ -1420,6 +1567,8 @@ function logFinishedSession(folder, session, station) {
     idlePauses: session.idlePauses || 0,
     free: !!session.free,
     costCents: station.costCents,
+    timeCents: station.timeCents,
+    prints: station.prints ? { counts: station.prints.counts, pages: station.prints.pages, cents: station.prints.cents } : null,
     stoppedBy: session.stoppedBy
   };
   try {
@@ -1427,6 +1576,15 @@ function logFinishedSession(folder, session, station) {
   } catch (error) {
     console.warn('Sessielog kon niet opgeslagen worden:', error.message);
   }
+}
+
+function flushSessionLog(folder, startedAt) {
+  const session = stationSessions.get(folder);
+  if (!session || !session.logPending || !session.stoppedAt) return;
+  if (startedAt && session.startedAt !== startedAt) return;
+  session.logPending = false;
+  logFinishedSession(folder, session, describeStation(folder));
+  saveStationSessions();
 }
 
 function readSessionLog() {
@@ -1459,7 +1617,9 @@ app.get('/backoffice/api/report', (req, res) => {
       paidSessions: list.filter((entry) => !entry.free).length,
       freeSessions: list.filter((entry) => entry.free).length,
       totalMs: list.reduce((sum, entry) => sum + entry.elapsedMs, 0),
-      revenueCents: list.reduce((sum, entry) => sum + (entry.free ? 0 : entry.costCents), 0),
+      revenueCents: list.reduce((sum, entry) => sum + (entry.costCents || 0), 0),
+      printCents: list.reduce((sum, entry) => sum + ((entry.prints && entry.prints.cents) || 0), 0),
+      printPages: list.reduce((sum, entry) => sum + ((entry.prints && entry.prints.pages) || 0), 0),
       customerFinished: list.filter((entry) => entry.stoppedBy === 'customer').length,
       idlePauses: list.reduce((sum, entry) => sum + (entry.idlePauses || 0), 0),
       list: list.sort((a, b) => a.startedAt - b.startedAt)
@@ -1469,8 +1629,10 @@ app.get('/backoffice/api/report', (req, res) => {
     sessions: sum.sessions + st.sessions,
     freeSessions: sum.freeSessions + st.freeSessions,
     totalMs: sum.totalMs + st.totalMs,
-    revenueCents: sum.revenueCents + st.revenueCents
-  }), { sessions: 0, freeSessions: 0, totalMs: 0, revenueCents: 0 });
+    revenueCents: sum.revenueCents + st.revenueCents,
+    printCents: sum.printCents + st.printCents,
+    printPages: sum.printPages + st.printPages
+  }), { sessions: 0, freeSessions: 0, totalMs: 0, revenueCents: 0, printCents: 0, printPages: 0 });
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ day, today, days, timeZone: reportTimeZone, stations, totals });
 });
@@ -1579,6 +1741,7 @@ app.post('/backoffice/api/stations/:folder/reset', (req, res) => {
     return res.status(409).json({ error: 'Stop eerst de lopende sessie.', station: describeStation(folder) });
   }
 
+  flushSessionLog(folder);
   stationSessions.delete(folder);
   saveStationSessions();
   return res.json({ ok: true, station: describeStation(folder) });

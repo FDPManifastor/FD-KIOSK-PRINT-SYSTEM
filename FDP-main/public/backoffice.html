@@ -114,9 +114,32 @@
      return base;
     }
 
+    // Printjes van de printer van dit station (alleen waar printjes worden geteld).
+    function printCents(station) {
+     return station.printCounting && station.prints ? station.prints.cents : 0;
+    }
+
+    function liveCost(station, elapsed) {
+     return (station.free ? 0 : costCents(elapsed, station.pricing)) + printCents(station);
+    }
+
+    function costLabel(station, cents) {
+     return station.free && !cents ? 'Vrij' : euro(cents);
+    }
+
+    function printsLine(station) {
+     if (!station.printCounting || station.status === 'idle') return '';
+     const p = station.prints || { pages: 0, cents: 0, lines: [] };
+     const detail = (p.lines || []).map(function (l) { return l.count + '× ' + l.label + ' à ' + euro(l.unitCents); }).join(' · ');
+     const offline = station.printer && !station.printer.connected
+      ? ' <span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">printer niet verbonden</span>' : '';
+     return '<p class="text-sm font-semibold text-zinc-700">🖨 ' + p.pages + ' printje' + (p.pages === 1 ? '' : 's') + ' · ' + euro(p.cents) + offline + '</p>'
+      + (detail ? '<p class="text-xs text-zinc-500">' + detail + '</p>' : '');
+    }
+
     function stationCard(station) {
      const elapsed = liveElapsed(station);
-     const cost = costCents(elapsed, station.pricing);
+     const cost = liveCost(station, elapsed);
      let badge = '<span class="rounded-full bg-zinc-200 text-zinc-700 px-2.5 py-1 text-xs font-bold uppercase">Vrij</span>';
      let body = '<p class="text-sm text-zinc-500">Niet in gebruik.</p>';
      const freeBtn = station.freeSessionAllowed
@@ -132,7 +155,7 @@
        : '<span class="rounded-full bg-emerald-600 text-white px-2.5 py-1 text-xs font-bold uppercase">In gebruik</span>';
       body = '<div class="flex items-end justify-between"><div><p class="text-xs text-zinc-500">Gestart ' + clock(station.startedAt) + '</p>'
        + '<p class="tabular text-4xl font-extrabold" data-elapsed="' + station.folder + '">' + duration(elapsed) + '</p></div>'
-       + '<p class="tabular text-3xl font-extrabold text-red-700" data-cost="' + station.folder + '">' + (station.free ? 'Vrij' : euro(cost)) + '</p></div>';
+       + '<p class="tabular text-3xl font-extrabold text-red-700" data-cost="' + station.folder + '">' + costLabel(station, cost) + '</p></div>' + printsLine(station);
       actions = '<div class="grid grid-cols-2 gap-2">'
        + '<button data-action="pause" data-folder="' + station.folder + '" class="rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold py-3">Pauze</button>'
        + '<button data-action="stop" data-folder="' + station.folder + '" class="rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold py-3">Stoppen en afrekenen</button>'
@@ -144,7 +167,7 @@
       body = (station.pausedBy === 'idle' ? '<p class="mb-2 rounded-lg bg-orange-50 border border-orange-200 px-3 py-2 text-sm font-bold text-orange-800">Klant reageerde niet op "Ben je nog bezig?" · tijd staat stil. Even gaan kijken.</p>' : '')
        + '<div class="flex items-end justify-between"><div><p class="text-xs text-zinc-500">Gestart ' + clock(station.startedAt) + ', gepauzeerd ' + clock(station.pausedAt) + '</p>'
        + '<p class="tabular text-4xl font-extrabold text-amber-700">' + duration(elapsed) + '</p></div>'
-       + '<p class="tabular text-3xl font-extrabold text-amber-700">' + euro(cost) + '</p></div>';
+       + '<p class="tabular text-3xl font-extrabold text-amber-700">' + euro(cost) + '</p></div>' + printsLine(station);
       actions = '<div class="grid grid-cols-2 gap-2">'
        + '<button data-action="resume" data-folder="' + station.folder + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3">Hervatten</button>'
        + '<button data-action="stop" data-folder="' + station.folder + '" class="rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold py-3">Stoppen en afrekenen</button>'
@@ -156,7 +179,7 @@
        : '<span class="rounded-full bg-amber-500 text-white px-2.5 py-1 text-xs font-bold uppercase">Afrekenen</span>';
       body = (done ? '<p class="mb-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white">✋ Klant heeft op "Ik ben klaar" gedrukt om ' + clock(station.stoppedAt) + ' · afrekenen</p>' : '')
        + '<div class="rounded-xl bg-amber-50 border border-amber-200 p-4"><p class="text-xs font-semibold text-amber-900">' + clock(station.startedAt) + ' - ' + clock(station.stoppedAt) + ' (' + duration(elapsed) + ')</p>'
-       + '<p class="tabular text-4xl font-extrabold text-amber-900">' + (station.free ? 'Vrije sessie' : euro(station.costCents)) + '</p></div>';
+       + '<p class="tabular text-4xl font-extrabold text-amber-900">' + (station.free && !station.costCents ? 'Vrije sessie' : euro(station.costCents)) + '</p>' + printsLine(station) + '</div>';
       actions = '<div class="grid grid-cols-2 gap-2">'
        + '<button data-action="reset" data-folder="' + station.folder + '" class="rounded-lg bg-zinc-800 hover:bg-zinc-900 text-white font-bold py-3">Betaald, vrijmaken</button>'
        + '<button data-action="start" data-folder="' + station.folder + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3">Nieuwe klant</button>'
@@ -183,7 +206,7 @@
       const elapsedEl = stationsBox.querySelector('[data-elapsed="' + station.folder + '"]');
       const costEl = stationsBox.querySelector('[data-cost="' + station.folder + '"]');
       if (elapsedEl) elapsedEl.textContent = duration(elapsed);
-      if (costEl) costEl.textContent = station.free ? 'Vrij' : euro(costCents(elapsed, station.pricing));
+      if (costEl) costEl.textContent = costLabel(station, liveCost(station, elapsed));
      });
     }
 

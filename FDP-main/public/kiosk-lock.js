@@ -22,6 +22,8 @@
       endedFreeText: 'Je vrije sessie op computer {computer} is afgelopen. Wil je de computer opnieuw gebruiken? Vraag een van onze medewerkers.',
       due: 'Te betalen',
       dueScope: 'Opstartkosten + computergebruik, excl. printen',
+      dueScopePrints: 'Computergebruik {time} + {prints} {printCost}',
+      prints: 'printjes',
       computer: 'Computer'
     },
     en: {
@@ -32,6 +34,8 @@
       endedFreeText: 'Your free session on computer {computer} has ended. Want to use the computer again? Ask one of our staff members.',
       due: 'Amount due',
       dueScope: 'Start-up fee + computer use, excl. printing',
+      dueScopePrints: 'Computer use {time} + {prints} {printCost}',
+      prints: 'prints',
       computer: 'Computer'
     }
   };
@@ -79,8 +83,9 @@
 
   function renderBanner(station) {
     const ended = station.status === 'stopped';
-    const free = ended && !!station.free;
-    const key = station.status + '-' + (station.costCents || 0) + '-' + lang() + (free ? '-free' : '');
+    const prints = ended && station.printCounting && station.prints && station.prints.pages ? station.prints : null;
+    const free = ended && !!station.free && !(station.costCents > 0);
+    const key = station.status + '-' + (station.costCents || 0) + '-' + (prints ? prints.pages : 0) + '-' + lang() + (free ? '-free' : '');
     if (key === bannerKey) return;
     bannerKey = key;
     const t = texts[lang()];
@@ -89,7 +94,7 @@
       + '<div><p class="fdp-lock-banner__title">' + (ended ? t.endedTitle : t.lockedTitle) + '</p>'
       + '<p class="fdp-lock-banner__text">' + (free ? t.endedFreeText : (ended ? t.endedText : t.lockedText)).replace('{computer}', '<strong>' + computerLabel + '</strong>') + '</p></div>'
       + (computerLabel ? '<div class="fdp-lock-banner__pc"><small>' + t.computer + '</small><strong>' + computerLabel + '</strong></div>' : '')
-      + (ended && !free ? '<div class="fdp-lock-banner__due"><small>' + t.due + '</small><strong>' + euro(station.costCents) + '</strong><em>' + t.dueScope + '</em></div>' : '');
+      + (ended && !free ? '<div class="fdp-lock-banner__due"><small>' + t.due + '</small><strong>' + euro(station.costCents) + '</strong><em>' + (prints ? t.dueScopePrints.replace('{time}', euro(station.timeCents || 0)).replace('{prints}', prints.pages + ' ' + t.prints).replace('{printCost}', euro(prints.cents)) : t.dueScope) + '</em></div>' : '');
   }
 
   function lock(station) {
