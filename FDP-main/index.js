@@ -584,9 +584,9 @@ function requireActivatedStation(folder) {
 // Word-bestanden bewerken en omzetten naar PDF (stations met "officeTools")
 //
 // GET  /office/html/:folder/:filename  -> bewerkbare HTML voor de editor op de kiosk
-// POST /office/save/:folder/:filename  -> bewerkte tekst opslaan als nieuw Word- of PDF-bestand
+// POST /office/save/:folder/:filename  -> bewerkte tekst opslaan in hetzelfde bestand
 // POST /office/pdf/:folder/:filename   -> Word-bestand omzetten naar PDF (nieuw bestand)
-// Alleen terwijl de computer is geactiveerd. Het origineel blijft altijd staan.
+// Alleen terwijl de computer is geactiveerd.
 // ---------------------------------------------------------------------------
 function officeToolsFor(folder) {
   const settings = stationSetting(folder);
@@ -634,16 +634,29 @@ app.get('/office/html/:folder/:filename', async (req, res) => {
   }
 });
 
+// Bewerkte tekst terugschrijven in HETZELFDE bestand (geen tweede document voor de klant).
+// Een .doc/.odt/.rtf wordt daarbij een .docx met dezelfde naam; het oude bestand verdwijnt.
 app.post('/office/save/:folder/:filename', express.json({ limit: '25mb' }), async (req, res) => {
   const target = officeTarget(req, res);
   if (!target) return;
   const body = req.body || {};
-  const format = body.format === 'pdf' ? 'pdf' : 'docx';
   if (typeof body.html !== 'string' || !body.html.trim()) return res.status(400).json({ error: 'Het document is leeg.' });
   try {
-    const buffer = await office.htmlTo(body.html, format, typeof body.style === 'string' ? body.style : '');
-    const base = path.parse(target.filename).name.replace(/ \(bewerkt\)( \(\d+\))?$/, '');
-    const name = saveNewFile(target.folder, target.filename, base + ' (bewerkt).' + format, buffer);
+    const buffer = await office.htmlTo(body.html, 'docx', typeof body.style === 'string' ? body.style : '');
+    const uploadPath = path.join('uploads', target.folder);
+    const parsed = path.parse(target.filename);
+    let name = target.filename;
+    if (parsed.ext.toLowerCase() !== '.docx') {
+      const wanted = parsed.name + '.docx';
+      name = fs.existsSync(path.join(uploadPath, wanted)) ? resolveUniqueFilename(uploadPath, wanted) : wanted;
+    }
+    fs.writeFileSync(path.join(uploadPath, name), buffer);
+    if (name !== target.filename) {
+      const owner = fileOwners.get(buildFileKey(target.folder, target.filename));
+      if (owner) fileOwners.set(buildFileKey(target.folder, name), owner);
+      fileOwners.delete(buildFileKey(target.folder, target.filename));
+      fs.rmSync(target.file.filePath, { force: true });
+    }
     return res.json({ ok: true, file: name });
   } catch (error) {
     return res.status(500).json({ error: 'Opslaan mislukt: ' + error.message });

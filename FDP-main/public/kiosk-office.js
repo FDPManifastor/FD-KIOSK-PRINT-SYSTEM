@@ -20,11 +20,11 @@
     nl: {
       edit: 'Bewerken', makePdf: 'Maak PDF', making: 'PDF maken…',
       opening: 'Document openen…', saving: 'Opslaan…',
-      saveDocx: 'Opslaan als Word', savePdf: 'Opslaan als PDF', cancel: 'Sluiten', print: 'Printen', preparing: 'Klaarmaken om te printen…',
+      save: 'Opslaan', cancel: 'Sluiten', print: 'Printen', preparing: 'Klaarmaken om te printen…', saved: 'Wijzigingen opgeslagen',
       undo: 'Ongedaan maken', redo: 'Opnieuw', bold: 'Vet', italic: 'Schuin', underline: 'Onderstrepen',
       normal: 'Tekst', h1: 'Kop 1', h2: 'Kop 2', smaller: 'Kleiner', bigger: 'Groter',
       left: 'Links', center: 'Midden', right: 'Rechts', bullets: 'Opsomming', numbers: 'Nummering', color: 'Kleur',
-      hint: 'Tik in de tekst om te typen. Het origineel blijft bewaard; je wijzigingen worden een nieuw bestand.',
+      hint: 'Tik in de tekst om te typen. Klaar? Tik op Printen.',
       note: 'Let op: kop- en voetteksten en ingewikkelde opmaak kunnen bij bewerken verloren gaan. Alleen een PDF nodig? Gebruik dan "Maak PDF".',
       savedAs: 'Opgeslagen als', pdfMade: 'PDF gemaakt:', openError: 'Het document kon niet geopend worden.',
       saveError: 'Opslaan is mislukt.', pdfError: 'Omzetten naar PDF is mislukt.',
@@ -33,11 +33,11 @@
     en: {
       edit: 'Edit', makePdf: 'Make PDF', making: 'Making PDF…',
       opening: 'Opening document…', saving: 'Saving…',
-      saveDocx: 'Save as Word', savePdf: 'Save as PDF', cancel: 'Close', print: 'Print', preparing: 'Preparing to print…',
+      save: 'Save', cancel: 'Close', print: 'Print', preparing: 'Preparing to print…', saved: 'Changes saved',
       undo: 'Undo', redo: 'Redo', bold: 'Bold', italic: 'Italic', underline: 'Underline',
       normal: 'Text', h1: 'Heading 1', h2: 'Heading 2', smaller: 'Smaller', bigger: 'Bigger',
       left: 'Left', center: 'Center', right: 'Right', bullets: 'Bullets', numbers: 'Numbering', color: 'Colour',
-      hint: 'Tap the text to type. The original is kept; your changes become a new file.',
+      hint: 'Tap the text to type. Done? Tap Print.',
       note: 'Note: headers, footers and complex layouts may be lost when editing. Only need a PDF? Use "Make PDF".',
       savedAs: 'Saved as', pdfMade: 'PDF created:', openError: 'The document could not be opened.',
       saveError: 'Saving failed.', pdfError: 'Converting to PDF failed.',
@@ -210,8 +210,7 @@
     editor.innerHTML = '<div class="fdp-editor__top">'
       + '<div class="fdp-editor__title">' + escapeHtml(name) + '<small>' + t('hint') + '</small></div>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--close" data-act="close">' + t('cancel') + '</button>'
-      + '<button type="button" class="fdp-editor__act fdp-editor__act--docx" data-act="docx">' + t('saveDocx') + '</button>'
-      + '<button type="button" class="fdp-editor__act fdp-editor__act--pdf" data-act="pdf">' + t('savePdf') + '</button>'
+      + '<button type="button" class="fdp-editor__act fdp-editor__act--docx" data-act="save">' + t('save') + '</button>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--print" data-act="print">' + printIcon + t('print') + '</button>'
       + '</div>'
       + '<div class="fdp-editor__bar">'
@@ -379,24 +378,23 @@
     fitFrame();
   });
 
-  // format: 'docx', 'pdf' of 'print' (= opslaan als PDF en direct printen).
-  async function save(format) {
+  // Wijzigingen terugschrijven in hetzelfde bestand; bij 'print' daarna direct printen.
+  async function save(action) {
     const doc = frameDoc();
     if (!doc || !current) return;
-    const printAfter = format === 'print';
-    if (printAfter) format = 'pdf';
+    const printAfter = action === 'print';
     setLoading(printAfter ? t('preparing') : t('saving'));
     try {
       const response = await fetch('/office/save/' + encodeURIComponent(folder) + '/' + encodeURIComponent(current.name), {
         method: 'POST',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ html: doc.body.innerHTML, style: current.style, format: format })
+        body: JSON.stringify({ html: doc.body.innerHTML, style: current.style })
       });
       const data = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(data.error || t('saveError'));
       closeEditor(true);
-      showToast(t('savedAs') + ' ' + data.file);
+      if (!printAfter) showToast(t('saved'));
       await reloadFiles();
       // Direct het printvenster van de kiosk openen voor het nieuwe bestand.
       if (printAfter && typeof window.startPrintFlow === 'function') window.startPrintFlow(encodeURIComponent(data.file));
