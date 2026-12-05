@@ -546,6 +546,11 @@
     return buildAssetUrl('renderPdf', encodedFileName) + '?inline=1';
   }
 
+  // Word-bestanden: op stations met Word-functies (kiosk-office.js) via een echte PDF tonen en printen.
+  function isOfficePdfExtension(extension) {
+    return ['doc', 'docx', 'odt', 'rtf'].includes(extension) && Boolean(window.FDPOffice && window.FDPOffice.enabled);
+  }
+
   async function getPdfBlobUrl(encodedFileName) {
     const pdfResponse = await fetch(buildInlinePdfUrl(encodedFileName), {
       headers: hasSecureAssetAccess() ? secureHeaders() : {}
@@ -955,7 +960,7 @@
     const fileName = decodeURIComponent(encodedFileName);
     const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
     const previewUrl = buildAssetUrl('preview', encodedFileName);
-    const showAsPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension);
+    const showAsPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension) || isOfficePdfExtension(extension);
 
     scrollToPreviewSection();
 
@@ -1188,8 +1193,8 @@
     const fileName = decodeURIComponent(encodedFileName);
     const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
 
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'pdf'].includes(extension)) {
-      const shouldConvertToPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension);
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'pdf'].includes(extension) || isOfficePdfExtension(extension)) {
+      const shouldConvertToPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension) || isOfficePdfExtension(extension);
       const printableUrl = shouldConvertToPdf
         ? (currentPreviewPdfObjectUrl || await getPdfBlobUrl(encodedFileName))
         : buildAssetUrl('preview', encodedFileName);
@@ -1332,6 +1337,8 @@
   window.openLayoutEditor = openLayoutEditor;
   window.printPreview = printPreview;
   window.deleteFile = deleteFile;
+  // Lijst direct verversen (bijv. na het opslaan van een bewerkt Word-bestand).
+  window.FDPReloadFiles = function () { lastFileKeys = null; return loadFiles(false); };
 
   if (previewPrintButton) {
     previewPrintButton.addEventListener('click', function () {

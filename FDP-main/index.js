@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const archiver = require('archiver');
 const PDFKitDocument = require('pdfkit');
+const office = require('./office');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
@@ -349,6 +350,13 @@ function userOwnsFile(folder, filename, ownerToken) {
 async function sendPdfFromFile(res, inputPath, outputName, extension, options = {}) {
   const disposition = options.disposition || 'attachment';
   const pdfFileName = `${outputName}.pdf`;
+  // Word-bestanden echt omzetten met LibreOffice (stations met "officeTools").
+  if (options.folder && officeToolsFor(options.folder) && office.isOfficeFile(inputPath)) {
+    const pdf = await office.toPdf(inputPath);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(pdfFileName)}"`);
+    return res.end(pdf);
+  }
   const doc = new PDFKitDocument({ margin: 40 });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `${disposition}; filename="${pdfFileName}"`);
@@ -503,6 +511,14 @@ async function createCombinedPdfBuffer(folder, files) {
         continue;
       }
 
+      if (officeToolsFor(folder) && office.isOfficeFile(filename)) {
+        const converted = await PDFLibDocument.load(await office.toPdf(filePath), { ignoreEncryption: true });
+        const pages = await outputPdf.copyPages(converted, converted.getPageIndices());
+        pages.forEach((page) => outputPdf.addPage(page));
+        addedPages += pages.length;
+        continue;
+      }
+
       if (extension === '.txt') {
         await appendTextAsPdfPages(outputPdf, font, filePath, filename);
         addedPages += 1;
@@ -563,6 +579,88 @@ function requireActivatedStation(folder) {
     return res.status(423).json({ error: 'Deze computer is nog niet geactiveerd. Vraag een van onze medewerkers om hem te activeren.' });
   };
 }
+
+// ---------------------------------------------------------------------------
+// Word-bestanden bewerken en omzetten naar PDF (stations met "officeTools")
+//
+// GET  /office/html/:folder/:filename  -> bewerkbare HTML voor de editor op de kiosk
+// POST /office/save/:folder/:filename  -> bewerkte tekst opslaan als nieuw Word- of PDF-bestand
+// POST /office/pdf/:folder/:filename   -> Word-bestand omzetten naar PDF (nieuw bestand)
+// Alleen terwijl de computer is geactiveerd. Het origineel blijft altijd staan.
+// ---------------------------------------------------------------------------
+function officeToolsFor(folder) {
+  const settings = stationSetting(folder);
+  return !!(settings && settings.officeTools && office.isAvailable());
+}
+
+function officeTarget(req, res) {
+  const { folder, filename } = req.params;
+  if (!isValidFolder(folder) || !officeToolsFor(folder)) {
+    res.status(404).json({ error: 'Word bewerken is niet beschikbaar op deze computer.' });
+    return null;
+  }
+  const session = stationSessions.get(folder);
+  if (timerFolders.includes(folder) && (!session || session.stoppedAt)) {
+    res.status(423).json({ error: 'Deze computer is nog niet geactiveerd.' });
+    return null;
+  }
+  const file = sanitizeAndResolveFilePath(folder, filename);
+  if (!file || !office.isOfficeFile(filename)) {
+    res.status(404).json({ error: 'Word-bestand niet gevonden.' });
+    return null;
+  }
+  return { folder, filename, file };
+}
+
+// Nieuw bestand naast het origineel, met dezelfde eigenaar (zodat het in de lijst van de klant staat).
+function saveNewFile(folder, sourceName, wantedName, buffer) {
+  const uploadPath = path.join('uploads', folder);
+  const name = resolveUniqueFilename(uploadPath, wantedName);
+  fs.writeFileSync(path.join(uploadPath, name), buffer);
+  const owner = fileOwners.get(buildFileKey(folder, sourceName));
+  if (owner) fileOwners.set(buildFileKey(folder, name), owner);
+  return name;
+}
+
+app.get('/office/html/:folder/:filename', async (req, res) => {
+  const target = officeTarget(req, res);
+  if (!target) return;
+  try {
+    const result = await office.toEditableHtml(target.file.filePath);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    return res.status(500).json({ error: 'Kon het document niet openen: ' + error.message });
+  }
+});
+
+app.post('/office/save/:folder/:filename', express.json({ limit: '25mb' }), async (req, res) => {
+  const target = officeTarget(req, res);
+  if (!target) return;
+  const body = req.body || {};
+  const format = body.format === 'pdf' ? 'pdf' : 'docx';
+  if (typeof body.html !== 'string' || !body.html.trim()) return res.status(400).json({ error: 'Het document is leeg.' });
+  try {
+    const buffer = await office.htmlTo(body.html, format, typeof body.style === 'string' ? body.style : '');
+    const base = path.parse(target.filename).name.replace(/ \(bewerkt\)( \(\d+\))?$/, '');
+    const name = saveNewFile(target.folder, target.filename, base + ' (bewerkt).' + format, buffer);
+    return res.json({ ok: true, file: name });
+  } catch (error) {
+    return res.status(500).json({ error: 'Opslaan mislukt: ' + error.message });
+  }
+});
+
+app.post('/office/pdf/:folder/:filename', async (req, res) => {
+  const target = officeTarget(req, res);
+  if (!target) return;
+  try {
+    const pdf = await office.toPdf(target.file.filePath);
+    const name = saveNewFile(target.folder, target.filename, path.parse(target.filename).name + '.pdf', pdf);
+    return res.json({ ok: true, file: name });
+  } catch (error) {
+    return res.status(500).json({ error: 'Omzetten naar PDF mislukt: ' + error.message });
+  }
+});
 
 // Upload routes
 validFolders.forEach((folder) => {
@@ -770,7 +868,8 @@ app.get('/secure/render-pdf/:folder/:filename', async (req, res) => {
 
   try {
     await sendPdfFromFile(res, file.filePath, baseName, extension, {
-      disposition: inlineRequested ? 'inline' : 'attachment'
+      disposition: inlineRequested ? 'inline' : 'attachment',
+      folder
     });
   } catch (error) {
     res.status(500).send('Kon PDF niet renderen: ' + error.message);
@@ -901,7 +1000,8 @@ app.get('/render-pdf/:folder/:filename', async (req, res) => {
 
   try {
     await sendPdfFromFile(res, file.filePath, baseName, extension, {
-      disposition: inlineRequested ? 'inline' : 'attachment'
+      disposition: inlineRequested ? 'inline' : 'attachment',
+      folder
     });
   } catch (error) {
     res.status(500).send('Kon PDF niet renderen: ' + error.message);
@@ -1216,7 +1316,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
