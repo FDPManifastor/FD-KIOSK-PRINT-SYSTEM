@@ -20,7 +20,7 @@
     nl: {
       edit: 'Bewerken', makePdf: 'Maak PDF', making: 'PDF maken…',
       opening: 'Document openen…', saving: 'Opslaan…',
-      saveDocx: 'Opslaan als Word', savePdf: 'Opslaan als PDF', cancel: 'Sluiten',
+      saveDocx: 'Opslaan als Word', savePdf: 'Opslaan als PDF', cancel: 'Sluiten', print: 'Printen', preparing: 'Klaarmaken om te printen…',
       undo: 'Ongedaan maken', redo: 'Opnieuw', bold: 'Vet', italic: 'Schuin', underline: 'Onderstrepen',
       normal: 'Tekst', h1: 'Kop 1', h2: 'Kop 2', smaller: 'Kleiner', bigger: 'Groter',
       left: 'Links', center: 'Midden', right: 'Rechts', bullets: 'Opsomming', numbers: 'Nummering', color: 'Kleur',
@@ -33,7 +33,7 @@
     en: {
       edit: 'Edit', makePdf: 'Make PDF', making: 'Making PDF…',
       opening: 'Opening document…', saving: 'Saving…',
-      saveDocx: 'Save as Word', savePdf: 'Save as PDF', cancel: 'Close',
+      saveDocx: 'Save as Word', savePdf: 'Save as PDF', cancel: 'Close', print: 'Print', preparing: 'Preparing to print…',
       undo: 'Undo', redo: 'Redo', bold: 'Bold', italic: 'Italic', underline: 'Underline',
       normal: 'Text', h1: 'Heading 1', h2: 'Heading 2', smaller: 'Smaller', bigger: 'Bigger',
       left: 'Left', center: 'Center', right: 'Right', bullets: 'Bullets', numbers: 'Numbering', color: 'Colour',
@@ -79,6 +79,8 @@
     '.fdp-editor__act--close{background:#374151;color:#fff}',
     '.fdp-editor__act--docx{background:#1d4ed8;color:#fff}',
     '.fdp-editor__act--pdf{background:#dc2626;color:#fff}',
+    '.fdp-editor__act--print{display:inline-flex;align-items:center;gap:.5rem;background:#059669;color:#fff;font-size:1.1rem;padding:0 1.5rem;box-shadow:0 0 0 3px rgba(16,185,129,.35)}',
+    '.fdp-editor__act--print svg{width:22px;height:22px}',
     '.fdp-editor__act[disabled]{opacity:.55;cursor:wait}',
     '.fdp-editor__bar{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;padding:.5rem .8rem;background:#fff;border-bottom:1px solid #d4d4d8}',
     '.fdp-editor__sep{width:1px;align-self:stretch;background:#e4e4e7;margin:0 .25rem}',
@@ -124,7 +126,8 @@
   function spinner() { return '<span class="fdp-office-spin" aria-hidden="true"></span>'; }
 
   function reloadFiles() {
-    if (typeof window.FDPReloadFiles === 'function') window.FDPReloadFiles();
+    if (typeof window.FDPReloadFiles === 'function') return Promise.resolve(window.FDPReloadFiles()).catch(function () {});
+    return Promise.resolve();
   }
 
   // ---------- knoppen bij Word-bestanden ----------
@@ -196,6 +199,7 @@
     bullets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="5" cy="6" r="1.3" fill="currentColor"/><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="5" cy="18" r="1.3" fill="currentColor"/><path d="M10 6h10M10 12h10M10 18h10"/></svg>',
     numbers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.5V9M4 9h3M4 14.5c.5-.7 2.8-.9 2.8.6 0 1.2-2.8 2.1-2.8 3.9H7" stroke-width="1.6"/></svg>'
   };
+  const printIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7" rx="1"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>';
   const colors = ['#000000', '#dc2626', '#1d4ed8', '#15803d', '#ea580c', '#7c3aed'];
 
   function tool(cmd, content, title, extra) {
@@ -208,6 +212,7 @@
       + '<button type="button" class="fdp-editor__act fdp-editor__act--close" data-act="close">' + t('cancel') + '</button>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--docx" data-act="docx">' + t('saveDocx') + '</button>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--pdf" data-act="pdf">' + t('savePdf') + '</button>'
+      + '<button type="button" class="fdp-editor__act fdp-editor__act--print" data-act="print">' + printIcon + t('print') + '</button>'
       + '</div>'
       + '<div class="fdp-editor__bar">'
       + tool('undo', toolIcons.undo, t('undo')) + tool('redo', toolIcons.redo, t('redo'))
@@ -374,10 +379,13 @@
     fitFrame();
   });
 
+  // format: 'docx', 'pdf' of 'print' (= opslaan als PDF en direct printen).
   async function save(format) {
     const doc = frameDoc();
     if (!doc || !current) return;
-    setLoading(t('saving'));
+    const printAfter = format === 'print';
+    if (printAfter) format = 'pdf';
+    setLoading(printAfter ? t('preparing') : t('saving'));
     try {
       const response = await fetch('/office/save/' + encodeURIComponent(folder) + '/' + encodeURIComponent(current.name), {
         method: 'POST',
@@ -389,7 +397,9 @@
       if (!response.ok) throw new Error(data.error || t('saveError'));
       closeEditor(true);
       showToast(t('savedAs') + ' ' + data.file);
-      reloadFiles();
+      await reloadFiles();
+      // Direct het printvenster van de kiosk openen voor het nieuwe bestand.
+      if (printAfter && typeof window.startPrintFlow === 'function') window.startPrintFlow(encodeURIComponent(data.file));
     } catch (error) {
       setLoading('');
       showToast(error.message || t('saveError'), true);
