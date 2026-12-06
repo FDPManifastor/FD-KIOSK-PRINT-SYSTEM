@@ -26,7 +26,16 @@
       scopePrints: 'Opstartkosten + computergebruik + printjes',
       prints: '{n} printjes',
       print1: '1 printje',
-      freeScopePrints: 'Computergebruik zonder kosten · printjes worden gerekend'
+      freeScopePrints: 'Computergebruik zonder kosten · printjes worden gerekend',
+      computerUse: 'Computergebruik',
+      startFee: 'Opstartkosten (eerste {min} min)',
+      extraTime: 'Extra tijd · {min} min',
+      freeUse: 'Vrije sessie',
+      printing: 'Printen',
+      noPrints: 'Nog geen printjes',
+      each: 'à',
+      printFree: 'Vrij',
+      types: { bwA4: 'Zwart-wit A4', bwA3: 'Zwart-wit A3', colorA4: 'Kleur A4', colorA3: 'Kleur A3' }
     },
     en: {
       label: 'Time used',
@@ -46,7 +55,16 @@
       scopePrints: 'Start-up fee + computer use + prints',
       prints: '{n} prints',
       print1: '1 print',
-      freeScopePrints: 'Computer use free of charge · prints are charged'
+      freeScopePrints: 'Computer use free of charge · prints are charged',
+      computerUse: 'Computer use',
+      startFee: 'Start-up fee (first {min} min)',
+      extraTime: 'Extra time · {min} min',
+      freeUse: 'Free session',
+      printing: 'Printing',
+      noPrints: 'No prints yet',
+      each: '@',
+      printFree: 'Free',
+      types: { bwA4: 'Black & white A4', bwA3: 'Black & white A3', colorA4: 'Colour A4', colorA3: 'Colour A3' }
     }
   };
 
@@ -87,6 +105,9 @@
     const paidUntilMs = baseMs + extra * stepMs;
     return {
       costCents: p.baseCents + extra * p.stepCents,
+      baseCents: p.baseCents,
+      extraCents: extra * p.stepCents,
+      extraMinutes: extra * p.stepMinutes,
       msUntilNext: Math.max(0, paidUntilMs - elapsedMs)
     };
   }
@@ -113,6 +134,14 @@
     '.fdp-station-timer__prints[hidden]{display:none}',
     '.fdp-station-timer__prints.is-bump{animation:fdpPrintBump .6s ease}',
     '@keyframes fdpPrintBump{0%{background:rgba(52,211,153,.6);transform:scale(1.04)}100%{background:rgba(255,255,255,.1);transform:none}}',
+    '.fdp-station-timer--bill{min-width:20rem;max-width:24rem}',
+    '.fdp-bill{margin:.75rem 0 0;font-size:.82rem}',
+    '.fdp-bill__group{padding:.45rem .6rem;border-radius:.7rem;background:rgba(255,255,255,.08)}',
+    '.fdp-bill__group+.fdp-bill__group{margin-top:.4rem}',
+    '.fdp-bill__head{display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:.95rem}',
+    '.fdp-bill__head span:first-child{display:flex;align-items:center;gap:.4rem}',
+    '.fdp-bill__line{display:flex;justify-content:space-between;gap:1rem;margin-top:.15rem;font-weight:600;color:rgba(255,255,255,.75)}',
+    '.fdp-bill__group.is-bump{animation:fdpPrintBump .6s ease}',
     '.fdp-station-timer__dot{display:inline-block;width:.5rem;height:.5rem;border-radius:999px;background:#34d399;margin-right:.4rem;',
     'animation:fdpTimerPulse 1.6s ease-in-out infinite}',
     '@keyframes fdpTimerPulse{0%,100%{opacity:1}50%{opacity:.3}}'
@@ -147,6 +176,65 @@
 
   let lastPages = null;
 
+  // Uitsplitsing voor stations die printjes tellen: computergebruik en printen
+  // apart, met daarboven het totaal. Zo ziet de klant waar het bedrag uit bestaat.
+  function billParts(elapsed) {
+    const free = !!station.free;
+    const time = free ? { costCents: 0, baseCents: 0, extraCents: 0, extraMinutes: 0, msUntilNext: 0 } : pricingFor(elapsed);
+    const prints = printInfo() || { pages: 0, cents: 0, lines: [] };
+    return { free, time, prints, total: time.costCents + prints.cents };
+  }
+
+  function billHtml(parts) {
+    const p = station.pricing;
+    const computer = parts.free
+      ? '<div class="fdp-bill__line"><span>' + t('freeUse') + '</span><span>' + euro(0) + '</span></div>'
+      : '<div class="fdp-bill__line"><span>' + t('startFee').replace('{min}', p.baseMinutes) + '</span><span>' + euro(parts.time.baseCents) + '</span></div>'
+        + (parts.time.extraMinutes ? '<div class="fdp-bill__line"><span>' + t('extraTime').replace('{min}', parts.time.extraMinutes) + '</span><span>' + euro(parts.time.extraCents) + '</span></div>' : '');
+    const printsFree = parts.prints.pages > 0 && parts.prints.cents === 0;
+    const lines = (parts.prints.lines || []).map(function (line) {
+      const label = t('types')[line.type] || line.label;
+      return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + ' ' + t('each') + ' ' + euro(line.unitCents) + '</span><span>'
+        + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>';
+    }).join('') || '<div class="fdp-bill__line"><span>' + t('noPrints') + '</span><span></span></div>';
+    return '<div class="fdp-bill">'
+      + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>' + computer + '</div>'
+      + '<div class="fdp-bill__group" data-part="print-group"><div class="fdp-bill__head"><span>&#128424; ' + t('printing') + ' · '
+      + (parts.prints.pages ? printsText(parts.prints) : '0') + '</span><span>' + euro(parts.prints.cents) + '</span></div>' + lines + '</div>'
+      + '</div>';
+  }
+
+  function renderBill(elapsed) {
+    const parts = billParts(elapsed);
+    const status = station.status;
+    const paused = status === 'paused';
+    const ended = status === 'stopped';
+    let label = '<span class="fdp-station-timer__dot"></span>' + (parts.free ? t('freeLabel') : t('label'));
+    if (paused) label = '&#10073;&#10073; ' + t('paused');
+    if (ended) label = t('endedTitle');
+    let footer = '';
+    if (ended) footer = '<p class="fdp-station-timer__next" style="color:#fff">' + (parts.free && !parts.total ? t('freeEndedText') : t('endedText')) + '</p>';
+    else if (paused) footer = '<p class="fdp-station-timer__next">' + t('pausedText') + '</p>';
+    else if (parts.free) footer = '<p class="fdp-station-timer__next">' + t('freeText') + '</p>';
+    else footer = '<p class="fdp-station-timer__next">' + t('next').replace('{price}', euro(station.pricing.stepCents)) + ' ' + duration(parts.time.msUntilNext) + '</p>';
+
+    box.dataset.layout = 'bill';
+    box.className = 'fdp-station-timer fdp-station-timer--bill' + (ended ? ' fdp-station-timer--ended' : '') + (paused ? ' fdp-station-timer--paused' : '') + (parts.free && !ended ? ' fdp-station-timer--free' : '');
+    box.innerHTML = '<div class="fdp-station-timer__row">'
+      + '<div><p class="fdp-station-timer__label">' + label + '</p>'
+      + '<p class="fdp-station-timer__time">' + duration(elapsed) + '</p></div>'
+      + '<div><p class="fdp-station-timer__label" style="text-align:right">' + t('total') + '</p>'
+      + '<p class="fdp-station-timer__cost">' + euro(parts.total) + '</p></div>'
+      + '</div>'
+      + billHtml(parts)
+      + footer;
+    if (lastPages !== null && parts.prints.pages > lastPages) {
+      const group = box.querySelector('[data-part="print-group"]');
+      if (group) group.classList.add('is-bump');
+    }
+    lastPages = parts.prints.pages;
+  }
+
   function render() {
     if (station.status !== 'active' && station.status !== 'paused' && station.status !== 'stopped') {
       box.dataset.layout = '';
@@ -155,6 +243,12 @@
     }
 
     box.hidden = false;
+
+    if (station.printCounting) {
+      const running = station.status === 'active';
+      renderBill(station.elapsedMs + (running ? Math.max(0, Date.now() + clockOffset - station.serverNow) : 0));
+      return;
+    }
 
     if (station.status === 'stopped') {
       box.dataset.layout = 'stopped';

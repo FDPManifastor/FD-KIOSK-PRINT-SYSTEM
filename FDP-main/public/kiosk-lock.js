@@ -24,6 +24,8 @@
       dueScope: 'Opstartkosten + computergebruik, excl. printen',
       dueScopePrints: 'Computergebruik {time} + {prints} {printCost}',
       prints: 'printjes',
+      computerUse: 'Computergebruik',
+      printing: 'Printen',
       computer: 'Computer'
     },
     en: {
@@ -36,6 +38,8 @@
       dueScope: 'Start-up fee + computer use, excl. printing',
       dueScopePrints: 'Computer use {time} + {prints} {printCost}',
       prints: 'prints',
+      computerUse: 'Computer use',
+      printing: 'Printing',
       computer: 'Computer'
     }
   };
@@ -55,6 +59,8 @@
     '.fdp-lock-banner__due{flex:none;text-align:right}',
     '.fdp-lock-banner__due small{display:block;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}',
     '.fdp-lock-banner__due strong{font-size:2rem;font-weight:900;color:#991b1b}',
+    '.fdp-lock-banner__split{display:block;min-width:13rem;margin-top:.3rem;font-size:.85rem;font-weight:700;color:#7f1d1d}',
+    '.fdp-lock-banner__split>span{display:flex;justify-content:space-between;gap:1rem;padding:.1rem 0;border-top:1px solid rgba(153,27,27,.2)}',
     '.fdp-lock-banner__due em{display:block;max-width:12rem;font-style:normal;font-size:.72rem;font-weight:600;line-height:1.3;color:#7f1d1d}',
     '#prijzenModal.fdp-locked .close-btn{display:none}',
     'body.fdp-kiosk-locked .fdp-guide,body.fdp-kiosk-locked .fdp-pointer,body.fdp-kiosk-locked .fdp-station-timer{display:none !important}',
@@ -84,6 +90,7 @@
   function renderBanner(station) {
     const ended = station.status === 'stopped';
     const prints = ended && station.printCounting && station.prints && station.prints.pages ? station.prints : null;
+    const split = ended && station.printCounting; // computergebruik en printen apart tonen
     const free = ended && !!station.free && !(station.costCents > 0);
     const key = station.status + '-' + (station.costCents || 0) + '-' + (prints ? prints.pages : 0) + '-' + lang() + (free ? '-free' : '');
     if (key === bannerKey) return;
@@ -94,7 +101,9 @@
       + '<div><p class="fdp-lock-banner__title">' + (ended ? t.endedTitle : t.lockedTitle) + '</p>'
       + '<p class="fdp-lock-banner__text">' + (free ? t.endedFreeText : (ended ? t.endedText : t.lockedText)).replace('{computer}', '<strong>' + computerLabel + '</strong>') + '</p></div>'
       + (computerLabel ? '<div class="fdp-lock-banner__pc"><small>' + t.computer + '</small><strong>' + computerLabel + '</strong></div>' : '')
-      + (ended && !free ? '<div class="fdp-lock-banner__due"><small>' + t.due + '</small><strong>' + euro(station.costCents) + '</strong><em>' + (prints ? t.dueScopePrints.replace('{time}', euro(station.timeCents || 0)).replace('{prints}', prints.pages + ' ' + t.prints).replace('{printCost}', euro(prints.cents)) : t.dueScope) + '</em></div>' : '');
+      + (ended && !free ? '<div class="fdp-lock-banner__due"><small>' + t.due + '</small><strong>' + euro(station.costCents) + '</strong>' + (split ? '<span class="fdp-lock-banner__split"><span><span>' + t.computerUse + '</span><span>' + euro(station.timeCents || 0) + '</span></span>'
+        + '<span><span>' + t.printing + ' · ' + (prints ? prints.pages : 0) + ' ' + t.prints + '</span><span>' + euro(prints ? prints.cents : 0) + '</span></span></span>'
+        : '<em>' + (prints ? t.dueScopePrints.replace('{time}', euro(station.timeCents || 0)).replace('{prints}', prints.pages + ' ' + t.prints).replace('{printCost}', euro(prints.cents)) : t.dueScope) + '</em>') + '</div>' : '');
   }
 
   function lock(station) {

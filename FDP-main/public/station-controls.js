@@ -61,6 +61,10 @@
     'animation:stPulse 1.4s ease-in-out infinite}',
     '@keyframes stPulse{0%,100%{opacity:1}50%{opacity:.25}}',
     '.st-prints{margin:-.2rem 0 .5rem;font-size:.78rem;font-weight:700;color:#374151}',
+    '.st-bill{margin:.1rem 0 .55rem;border-radius:.6rem;background:rgba(255,255,255,.75);border:1px solid #e5e7eb;padding:.45rem .6rem;font-size:.8rem;color:#374151}',
+    '.st-bill__row{display:flex;justify-content:space-between;gap:.75rem;font-weight:800}',
+    '.st-bill__row+.st-bill__detail,.st-bill__detail{margin:0 0 .3rem;font-size:.72rem;font-weight:600;color:#6b7280}',
+    '.st-bill__total{display:flex;justify-content:space-between;gap:.75rem;margin-top:.2rem;padding-top:.3rem;border-top:2px solid #d1d5db;font-weight:900;font-size:.95rem;color:#111827}',
     '.st-prints__off{display:inline-block;margin-left:.3rem;border-radius:.3rem;background:#fee2e2;color:#b91c1c;padding:0 .3rem;font-size:.7rem}',
     '.st-error{margin:0 0 1rem;border-radius:.6rem;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:600;font-size:.85rem;padding:.6rem .8rem}'
   ].join('');
@@ -164,7 +168,7 @@
     }
 
     const nums = '<div class="st-nums"><span class="st-time" data-st-time></span><span class="st-cost" data-st-cost></span></div>'
-      + (station.printCounting ? '<p class="st-prints" data-st-prints></p>' : '');
+      + (station.printCounting ? '<div class="st-bill" data-st-bill></div>' : '');
 
     if (station.status === 'stopped') {
       const done = customerDone(station);
@@ -287,6 +291,24 @@
     if (panel) setTimeout(function () { panel.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   });
 
+  // Computergebruik en printen apart, met het totaal om over te nemen in de kassa.
+  function billHtml(station, elapsed) {
+    const p = station.pricing;
+    const ended = station.status === 'stopped';
+    const timeCents = ended ? (station.timeCents || 0) : (station.free ? 0 : costCents(elapsed, p));
+    const extraCents = Math.max(0, timeCents - p.baseCents);
+    const extraMin = p.stepCents ? Math.round(extraCents / p.stepCents) * p.stepMinutes : 0;
+    const timeDetail = station.free ? 'Vrije sessie' : 'Opstart ' + euro(p.baseCents) + ' (eerste ' + p.baseMinutes + ' min)' + (extraCents ? ' + ' + extraMin + ' min ' + euro(extraCents) : '');
+    const pr = station.prints || { pages: 0, cents: 0, lines: [] };
+    const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' à ' + euro(l.unitCents) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
+    const offline = station.printer && !station.printer.connected ? '<span class="st-prints__off">printer niet verbonden</span>' : '';
+    return '<div class="st-bill__row"><span>🖥 Computergebruik</span><span>' + euro(timeCents) + '</span></div>'
+      + '<p class="st-bill__detail">' + timeDetail + '</p>'
+      + '<div class="st-bill__row"><span>🖨 Printen · ' + pr.pages + ' printje' + (pr.pages === 1 ? '' : 's') + offline + '</span><span>' + euro(pr.cents) + '</span></div>'
+      + '<p class="st-bill__detail">' + printDetail + '</p>'
+      + '<div class="st-bill__total"><span>Totaal' + (ended ? ' te betalen' : '') + '</span><span>' + euro(timeCents + pr.cents) + '</span></div>';
+  }
+
   function tickPanel(panel, station) {
     if (!station || station.status === 'idle') return;
     const elapsed = liveElapsed(station);
@@ -299,6 +321,8 @@
     const cents = station.status === 'stopped' ? station.costCents
       : (station.free ? 0 : costCents(elapsed, station.pricing)) + (prints ? prints.cents : 0);
     if (costEl) costEl.textContent = station.free && !cents ? 'Vrij' : euro(cents);
+    const billEl = panel.el.querySelector('[data-st-bill]');
+    if (billEl) billEl.innerHTML = billHtml(station, elapsed);
     const printsEl = panel.el.querySelector('[data-st-prints]');
     if (printsEl) {
       const p = prints || { pages: 0, cents: 0 };

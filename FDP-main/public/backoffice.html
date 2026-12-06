@@ -127,14 +127,28 @@
      return station.free && !cents ? 'Vrij' : euro(cents);
     }
 
+    // Computergebruik en printen apart, met het totaal om over te nemen in de kassa.
     function printsLine(station) {
      if (!station.printCounting || station.status === 'idle') return '';
-     const p = station.prints || { pages: 0, cents: 0, lines: [] };
-     const detail = (p.lines || []).map(function (l) { return l.count + '× ' + l.label + ' à ' + euro(l.unitCents); }).join(' · ');
+     return '<div class="rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2 text-sm text-zinc-700" data-bill="' + station.folder + '">' + billInner(station, liveElapsed(station)) + '</div>';
+    }
+
+    function billInner(station, elapsed) {
+     const p = station.pricing;
+     const ended = station.status === 'stopped';
+     const timeCents = ended ? (station.timeCents || 0) : (station.free ? 0 : costCents(elapsed, p));
+     const extraCents = Math.max(0, timeCents - p.baseCents);
+     const extraMin = p.stepCents ? Math.round(extraCents / p.stepCents) * p.stepMinutes : 0;
+     const timeDetail = station.free ? 'Vrije sessie' : 'Opstartkosten ' + euro(p.baseCents) + ' (eerste ' + p.baseMinutes + ' min)' + (extraCents ? ' + ' + extraMin + ' min extra ' + euro(extraCents) : '');
+     const pr = station.prints || { pages: 0, cents: 0, lines: [] };
+     const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' à ' + euro(l.unitCents) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
      const offline = station.printer && !station.printer.connected
       ? ' <span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">printer niet verbonden</span>' : '';
-     return '<p class="text-sm font-semibold text-zinc-700">🖨 ' + p.pages + ' printje' + (p.pages === 1 ? '' : 's') + ' · ' + euro(p.cents) + offline + '</p>'
-      + (detail ? '<p class="text-xs text-zinc-500">' + detail + '</p>' : '');
+     return '<div class="flex justify-between font-bold"><span>🖥 Computergebruik</span><span class="tabular">' + euro(timeCents) + '</span></div>'
+      + '<p class="mb-1.5 text-xs text-zinc-500">' + timeDetail + '</p>'
+      + '<div class="flex justify-between font-bold"><span>🖨 Printen · ' + pr.pages + ' printje' + (pr.pages === 1 ? '' : 's') + offline + '</span><span class="tabular">' + euro(pr.cents) + '</span></div>'
+      + '<p class="mb-1.5 text-xs text-zinc-500">' + printDetail + '</p>'
+      + '<div class="flex justify-between border-t-2 border-zinc-300 pt-1.5 text-base font-extrabold text-zinc-900"><span>Totaal' + (ended ? ' te betalen' : '') + '</span><span class="tabular">' + euro(timeCents + pr.cents) + '</span></div>';
     }
 
     function stationCard(station) {
@@ -207,6 +221,8 @@
       const costEl = stationsBox.querySelector('[data-cost="' + station.folder + '"]');
       if (elapsedEl) elapsedEl.textContent = duration(elapsed);
       if (costEl) costEl.textContent = costLabel(station, liveCost(station, elapsed));
+      const billEl = stationsBox.querySelector('[data-bill="' + station.folder + '"]');
+      if (billEl) billEl.innerHTML = billInner(station, elapsed);
      });
     }
 
