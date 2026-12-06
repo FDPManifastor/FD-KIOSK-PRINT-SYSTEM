@@ -20,11 +20,16 @@
     nl: {
       edit: 'Bewerken', makePdf: 'Maak PDF', making: 'PDF maken…',
       opening: 'Document openen…', saving: 'Opslaan…',
-      save: 'Opslaan', cancel: 'Sluiten', print: 'Printen', preparing: 'Klaarmaken om te printen…', saved: 'Wijzigingen opgeslagen',
+      save: 'Opslaan', cancel: 'Sluiten', print: 'Printen', preparing: 'Klaarmaken om te printen…', saved: 'Opgeslagen als bewerkte versie',
+      original: 'Origineel', editedVersion: 'Bewerkte versie', editedOf: 'van {name}',
+      chooseTitle: 'Welke versie wil je openen?', chooseText: 'Van dit document is al een bewerkte versie.',
+      chooseEdited: 'Bewerkte versie', chooseEditedSub: 'Met je laatste wijzigingen',
+      chooseOriginal: 'Origineel', chooseOriginalSub: 'Zoals je het hebt geüpload. Opslaan vervangt de bewerkte versie.',
+      chooseCancel: 'Annuleren',
       undo: 'Ongedaan maken', redo: 'Opnieuw', bold: 'Vet', italic: 'Schuin', underline: 'Onderstrepen',
       normal: 'Tekst', h1: 'Kop 1', h2: 'Kop 2', smaller: 'Kleiner', bigger: 'Groter',
       left: 'Links', center: 'Midden', right: 'Rechts', bullets: 'Opsomming', numbers: 'Nummering', color: 'Kleur',
-      hint: 'Tik in de tekst om te typen. Klaar? Tik op Printen.',
+      hint: 'Tik in de tekst om te typen. Je wijzigingen komen in een bewerkte versie naast het origineel. Klaar? Tik op Printen.',
       note: 'Let op: kop- en voetteksten en ingewikkelde opmaak kunnen bij bewerken verloren gaan. Alleen een PDF nodig? Gebruik dan "Maak PDF".',
       savedAs: 'Opgeslagen als', pdfMade: 'PDF gemaakt:', openError: 'Het document kon niet geopend worden.',
       saveError: 'Opslaan is mislukt.', pdfError: 'Omzetten naar PDF is mislukt.',
@@ -33,11 +38,16 @@
     en: {
       edit: 'Edit', makePdf: 'Make PDF', making: 'Making PDF…',
       opening: 'Opening document…', saving: 'Saving…',
-      save: 'Save', cancel: 'Close', print: 'Print', preparing: 'Preparing to print…', saved: 'Changes saved',
+      save: 'Save', cancel: 'Close', print: 'Print', preparing: 'Preparing to print…', saved: 'Saved as edited version',
+      original: 'Original', editedVersion: 'Edited version', editedOf: 'of {name}',
+      chooseTitle: 'Which version do you want to open?', chooseText: 'This document already has an edited version.',
+      chooseEdited: 'Edited version', chooseEditedSub: 'With your latest changes',
+      chooseOriginal: 'Original', chooseOriginalSub: 'As you uploaded it. Saving replaces the edited version.',
+      chooseCancel: 'Cancel',
       undo: 'Undo', redo: 'Redo', bold: 'Bold', italic: 'Italic', underline: 'Underline',
       normal: 'Text', h1: 'Heading 1', h2: 'Heading 2', smaller: 'Smaller', bigger: 'Bigger',
       left: 'Left', center: 'Center', right: 'Right', bullets: 'Bullets', numbers: 'Numbering', color: 'Colour',
-      hint: 'Tap the text to type. Done? Tap Print.',
+      hint: 'Tap the text to type. Your changes go into an edited version next to the original. Done? Tap Print.',
       note: 'Note: headers, footers and complex layouts may be lost when editing. Only need a PDF? Use "Make PDF".',
       savedAs: 'Saved as', pdfMade: 'PDF created:', openError: 'The document could not be opened.',
       saveError: 'Saving failed.', pdfError: 'Converting to PDF failed.',
@@ -66,6 +76,34 @@
     '.fdp-office-btn--edit{background:#1d4ed8;color:#fff}',
     '.fdp-office-btn--pdf{background:#fff;color:#991b1b;border:2px solid #fecaca}',
     '.fdp-office-btn[disabled]{opacity:.6;cursor:wait}',
+    // versielabels en koppeling origineel <-> bewerkt
+    '.fdp-version{display:flex;align-items:center;gap:.4rem;margin:0 0 .45rem;font-size:.78rem;font-weight:800;line-height:1.2}',
+    '.fdp-album #files-list .fdp-version{order:0;margin:0;padding:.5rem .6rem 0}',
+    '.fdp-version__chip{display:inline-flex;align-items:center;gap:.3rem;border-radius:999px;padding:.25rem .6rem;background:#f4f4f5;color:#3f3f46;white-space:nowrap}',
+    '.fdp-version--edited .fdp-version__chip{background:#1d4ed8;color:#fff}',
+    '.fdp-version__of{color:#1d4ed8;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+    'li.upload-item.fdp-is-edited{box-shadow:0 0 0 3px #bfdbfe !important;border-color:#1d4ed8 !important}',
+    'li.upload-item.fdp-flash{animation:fdpVersionFlash 1.6s ease 2}',
+    '@keyframes fdpVersionFlash{0%,100%{box-shadow:0 0 0 3px #bfdbfe}50%{box-shadow:0 0 0 10px rgba(29,78,216,.35)}}',
+    // keuze-popup
+    '.fdp-choose{position:fixed;inset:0;z-index:2147482500;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:rgba(17,24,39,.55);',
+    'opacity:0;pointer-events:none;transition:opacity .2s ease;font-family:Manrope,system-ui,sans-serif}',
+    '.fdp-choose.is-open{opacity:1;pointer-events:auto}',
+    '.fdp-choose__card{width:min(32rem,100%);background:#fff;border-radius:1.3rem;padding:1.6rem;box-shadow:0 25px 60px rgba(0,0,0,.3);transform:scale(.96);transition:transform .25s cubic-bezier(.2,.9,.3,1.2)}',
+    '.fdp-choose.is-open .fdp-choose__card{transform:none}',
+    '.fdp-choose__title{margin:0;font-size:1.45rem;font-weight:900;color:#111827}',
+    '.fdp-choose__text{margin:.35rem 0 1.1rem;color:#52525b}',
+    '.fdp-choose__opt{display:flex;align-items:center;gap:.9rem;width:100%;text-align:left;border:2px solid #e4e4e7;border-radius:1rem;background:#fff;padding:1rem;margin-bottom:.7rem;cursor:pointer;font:inherit;position:relative !important}',
+    '.fdp-choose__opt:active{transform:scale(.98)}',
+    '.fdp-choose__opt--edited{border-color:#1d4ed8;background:#eff6ff}',
+    '.fdp-choose__opt strong{display:block;font-size:1.1rem;color:#111827}',
+    '.fdp-choose__opt span{display:block;font-size:.85rem;color:#52525b;margin-top:.15rem}',
+    '.fdp-choose__icon{flex:none;width:2.8rem;height:2.8rem;border-radius:.8rem;display:flex;align-items:center;justify-content:center;background:#f4f4f5;color:#3f3f46}',
+    '.fdp-choose__opt--edited .fdp-choose__icon{background:#1d4ed8;color:#fff}',
+    '.fdp-choose__icon svg{width:1.5rem;height:1.5rem}',
+    '.fdp-choose__cancel{width:100%;min-height:52px;border:0;border-radius:.9rem;background:#f4f4f5;font:inherit;font-weight:800;cursor:pointer;position:relative !important}',
+    '.fdp-editor__badge{display:inline-block;margin-left:.6rem;border-radius:999px;padding:.15rem .6rem;font-size:.75rem;vertical-align:middle;background:#374151}',
+    '.fdp-editor__badge--edited{background:#1d4ed8}',
     '.fdp-office-spin{width:18px;height:18px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:fdpOfficeSpin .8s linear infinite}',
     '@keyframes fdpOfficeSpin{to{transform:rotate(360deg)}}',
     // editor
@@ -131,9 +169,65 @@
   }
 
   // ---------- knoppen bij Word-bestanden ----------
+  // Bewerkte versie hoort bij het origineel met dezelfde naam: "brief (bewerkt).docx" -> "brief.docx|.doc|...".
+  function editedBase(name) {
+    const match = /^(.*) \(bewerkt\)\.docx$/i.exec(name);
+    return match ? match[1] : null;
+  }
+
+  function findOriginal(name, names) {
+    const base = editedBase(name);
+    if (base === null) return null;
+    return names.find(function (other) { return other !== name && officeExt.test(other) && other.replace(/\.[^.]+$/, '') === base; }) || null;
+  }
+
+  function findEdited(name, names) {
+    if (editedBase(name) !== null) return null;
+    const wanted = name.replace(/\.[^.]+$/, '') + ' (bewerkt).docx';
+    return names.indexOf(wanted) > -1 ? wanted : null;
+  }
+
+  function setBadge(item, kind, originalName) {
+    let badge = item.querySelector(':scope > .fdp-version');
+    const key = kind + '|' + (originalName || '') + '|' + lang();
+    if (!kind) { if (badge) badge.remove(); item.classList.remove('fdp-is-edited'); return; }
+    item.classList.toggle('fdp-is-edited', kind === 'edited');
+    if (badge && badge.getAttribute('data-key') === key) return;
+    if (!badge) {
+      badge = document.createElement('div');
+      item.insertBefore(badge, item.firstChild);
+    }
+    badge.className = 'fdp-version' + (kind === 'edited' ? ' fdp-version--edited' : '');
+    badge.setAttribute('data-key', key);
+    badge.innerHTML = kind === 'edited'
+      ? '<span class="fdp-version__chip">' + icons.edit.replace('<svg ', '<svg width="13" height="13" ') + t('editedVersion') + '</span><span class="fdp-version__of">' + escapeHtml(t('editedOf').replace('{name}', originalName)) + '</span>'
+      : '<span class="fdp-version__chip">' + t('original') + '</span>';
+  }
+
+  function pairVersions(on) {
+    const items = Array.prototype.slice.call(list.querySelectorAll('li.upload-item[data-file-name]'));
+    const names = items.map(function (item) { return item.getAttribute('data-file-name'); });
+    items.forEach(function (item) {
+      const name = item.getAttribute('data-file-name');
+      if (!on) return setBadge(item, null);
+      const original = findOriginal(name, names);
+      if (original) {
+        setBadge(item, 'edited', original);
+        // Direct naast het origineel zetten.
+        const originalItem = items[names.indexOf(original)];
+        if (originalItem && originalItem.nextElementSibling !== item) originalItem.insertAdjacentElement('afterend', item);
+      } else if (findEdited(name, names)) {
+        setBadge(item, 'original');
+      } else {
+        setBadge(item, null);
+      }
+    });
+  }
+
   function decorate() {
     const on = enabled();
     window.FDPOffice.enabled = on;
+    pairVersions(on);
     list.querySelectorAll('li.upload-item[data-file-name]').forEach(function (item) {
       const name = item.getAttribute('data-file-name');
       const row = item.querySelector('.fdp-office-row');
@@ -159,7 +253,7 @@
     const item = btn.closest('li.upload-item');
     const name = item && item.getAttribute('data-file-name');
     if (!name) return;
-    if (btn.getAttribute('data-office') === 'edit') openEditor(name);
+    if (btn.getAttribute('data-office') === 'edit') chooseVersion(name);
     else makePdf(name, btn);
   }, true);
 
@@ -179,6 +273,44 @@
       btn.disabled = false;
       btn.innerHTML = label;
     }
+  }
+
+  // ---------- keuze: bewerkte versie of origineel ----------
+  const chooser = document.createElement('div');
+  chooser.className = 'fdp-choose';
+  chooser.setAttribute('role', 'dialog');
+  chooser.setAttribute('aria-modal', 'true');
+  document.body.appendChild(chooser);
+
+  function currentNames() {
+    return Array.prototype.map.call(list.querySelectorAll('li.upload-item[data-file-name]'), function (item) { return item.getAttribute('data-file-name'); });
+  }
+
+  function chooseVersion(name) {
+    const edited = findEdited(name, currentNames());
+    if (!edited) return openEditor(name);
+    const docIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>';
+    chooser.innerHTML = '<div class="fdp-choose__card"><p class="fdp-choose__title">' + t('chooseTitle') + '</p><p class="fdp-choose__text">' + t('chooseText') + '</p>'
+      + '<button type="button" class="fdp-choose__opt fdp-choose__opt--edited" data-open="' + escapeHtml(edited) + '"><span class="fdp-choose__icon">' + icons.edit + '</span><div><strong>' + t('chooseEdited') + '</strong><span>' + t('chooseEditedSub') + '</span></div></button>'
+      + '<button type="button" class="fdp-choose__opt" data-open="' + escapeHtml(name) + '"><span class="fdp-choose__icon">' + docIcon + '</span><div><strong>' + t('chooseOriginal') + '</strong><span>' + t('chooseOriginalSub') + '</span></div></button>'
+      + '<button type="button" class="fdp-choose__cancel" data-open="">' + t('chooseCancel') + '</button></div>';
+    chooser.classList.add('is-open');
+  }
+
+  chooser.addEventListener('click', function (event) {
+    const btn = event.target.closest('[data-open]');
+    if (!btn && event.target !== chooser) return;
+    chooser.classList.remove('is-open');
+    const name = btn ? btn.getAttribute('data-open') : '';
+    if (name) openEditor(name);
+  });
+
+  // Laat even zien waar de bewerkte versie staat.
+  function flashItem(name) {
+    const item = Array.prototype.find.call(list.querySelectorAll('li.upload-item[data-file-name]'), function (li) { return li.getAttribute('data-file-name') === name; });
+    if (!item) return;
+    item.classList.remove('fdp-flash'); void item.offsetWidth; item.classList.add('fdp-flash');
+    setTimeout(function () { item.classList.remove('fdp-flash'); }, 3400);
   }
 
   // ---------- editor ----------
@@ -208,7 +340,10 @@
 
   function buildEditor(name) {
     editor.innerHTML = '<div class="fdp-editor__top">'
-      + '<div class="fdp-editor__title">' + escapeHtml(name) + '<small>' + t('hint') + '</small></div>'
+      + '<div class="fdp-editor__title">' + escapeHtml(name)
+      + (editedBase(name) !== null ? '<span class="fdp-editor__badge fdp-editor__badge--edited">' + t('editedVersion') + '</span>'
+        : (findEdited(name, currentNames()) ? '<span class="fdp-editor__badge">' + t('original') + '</span>' : ''))
+      + '<small>' + t('hint') + '</small></div>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--close" data-act="close">' + t('cancel') + '</button>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--docx" data-act="save">' + t('save') + '</button>'
       + '<button type="button" class="fdp-editor__act fdp-editor__act--print" data-act="print">' + printIcon + t('print') + '</button>'
@@ -396,6 +531,8 @@
       closeEditor(true);
       if (!printAfter) showToast(t('saved'));
       await reloadFiles();
+      decorate();
+      flashItem(data.file);
       // Direct het printvenster van de kiosk openen voor het nieuwe bestand.
       if (printAfter && typeof window.startPrintFlow === 'function') window.startPrintFlow(encodeURIComponent(data.file));
     } catch (error) {

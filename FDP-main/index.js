@@ -584,7 +584,7 @@ function requireActivatedStation(folder) {
 // Word-bestanden bewerken en omzetten naar PDF (stations met "officeTools")
 //
 // GET  /office/html/:folder/:filename  -> bewerkbare HTML voor de editor op de kiosk
-// POST /office/save/:folder/:filename  -> bewerkte tekst opslaan in hetzelfde bestand
+// POST /office/save/:folder/:filename  -> bewerkte tekst opslaan als "<naam> (bewerkt).docx" (origineel blijft)
 // POST /office/pdf/:folder/:filename   -> Word-bestand omzetten naar PDF (nieuw bestand)
 // Alleen terwijl de computer is geactiveerd.
 // ---------------------------------------------------------------------------
@@ -634,8 +634,14 @@ app.get('/office/html/:folder/:filename', async (req, res) => {
   }
 });
 
-// Bewerkte tekst terugschrijven in HETZELFDE bestand (geen tweede document voor de klant).
-// Een .doc/.odt/.rtf wordt daarbij een .docx met dezelfde naam; het oude bestand verdwijnt.
+// Bewerkte tekst opslaan als "<naam> (bewerkt).docx" naast het origineel. Het origineel
+// blijft altijd staan; er is per document maar één bewerkte versie (die wordt bijgewerkt).
+// De kiosk zet die versie direct naast het origineel, met een label.
+function editedNameFor(filename) {
+  const base = path.parse(filename).name.replace(/ \(bewerkt\)$/, '');
+  return base + ' (bewerkt).docx';
+}
+
 app.post('/office/save/:folder/:filename', express.json({ limit: '25mb' }), async (req, res) => {
   const target = officeTarget(req, res);
   if (!target) return;
@@ -643,19 +649,11 @@ app.post('/office/save/:folder/:filename', express.json({ limit: '25mb' }), asyn
   if (typeof body.html !== 'string' || !body.html.trim()) return res.status(400).json({ error: 'Het document is leeg.' });
   try {
     const buffer = await office.htmlTo(body.html, 'docx', typeof body.style === 'string' ? body.style : '');
-    const uploadPath = path.join('uploads', target.folder);
-    const parsed = path.parse(target.filename);
-    let name = target.filename;
-    if (parsed.ext.toLowerCase() !== '.docx') {
-      const wanted = parsed.name + '.docx';
-      name = fs.existsSync(path.join(uploadPath, wanted)) ? resolveUniqueFilename(uploadPath, wanted) : wanted;
-    }
-    fs.writeFileSync(path.join(uploadPath, name), buffer);
+    const name = editedNameFor(target.filename);
+    fs.writeFileSync(path.join('uploads', target.folder, name), buffer);
     if (name !== target.filename) {
       const owner = fileOwners.get(buildFileKey(target.folder, target.filename));
       if (owner) fileOwners.set(buildFileKey(target.folder, name), owner);
-      fileOwners.delete(buildFileKey(target.folder, target.filename));
-      fs.rmSync(target.file.filePath, { force: true });
     }
     return res.json({ ok: true, file: name });
   } catch (error) {
