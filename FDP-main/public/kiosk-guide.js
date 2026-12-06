@@ -11,6 +11,8 @@
       arrivedText: 'Klik op de groene knop Print waar de rode pijl naar wijst. Eerst bekijken? Klik op Voorbeeld.',
       previewTitle: 'Controleer het voorbeeld',
       previewText: 'Ziet het er goed uit? Klik op de groene knop Print.',
+      arrivedTextCards: 'Tik op de groene knop Printen waar de rode pijl naar wijst. Eerst bekijken? Tik op Bekijken.',
+      previewTextCards: 'Ziet het er goed uit? Tik op de groene knop Printen.',
       printedTitle: 'Kies je printer en klik op Afdrukken',
       printedText: 'Klaar met printen? Klik op Nieuwe sessie zodat je bestanden worden verwijderd.',
       printedTextFinish: 'Klaar met printen? Tik rechtsonder op Ik ben klaar. De tijd stopt en je rekent af bij de balie.',
@@ -26,6 +28,8 @@
       arrivedText: 'Click the green Print button the red arrow points to. Want to check first? Click Preview.',
       previewTitle: 'Check the preview',
       previewText: 'Looks good? Click the green Print button.',
+      arrivedTextCards: 'Tap the green Print button the red arrow points to. Want to check first? Tap View.',
+      previewTextCards: 'Looks good? Tap the green Print button.',
       printedTitle: 'Choose your printer and click Print',
       printedText: 'Done printing? Click New session so your files are deleted.',
       printedTextFinish: 'Done printing? Tap I\'m done at the bottom right. The clock stops and you pay at the counter.',
@@ -121,6 +125,8 @@
   }
 
   function t(key) {
+    // Nieuwe kaartjes (kiosk-cards.js): knoppen heten Printen en Bekijken.
+    if (document.documentElement.classList.contains('fdp-cards') && texts[lang()][key + 'Cards']) return texts[lang()][key + 'Cards'];
     return texts[lang()][key];
   }
 
@@ -220,7 +226,7 @@
   function findPrintButton() {
     const items = Array.from(document.querySelectorAll('#files-list .upload-item[data-encoded-file]'));
     const item = items[0]; // de tegel linksboven
-    return item ? item.querySelector('.file-actions-row button') : null;
+    return item ? (item.querySelector('.fdp-act__print') || item.querySelector('.file-actions-row button')) : null;
   }
 
   function setPointerTarget(button) {

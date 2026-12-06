@@ -1,0 +1,148 @@
+// PDF-pagina's (labels, tickets) op een A4- of A3-vel zetten.
+//
+// layout(items, opts):
+//   items: [{ buffer }]          PDF-bestanden, in volgorde
+//   opts.paper:  'a4' | 'a3'
+//   opts.size:   'full' | 'half' | 'quarter'   (1, 2 of 4 vakken per vel)
+//   opts.copies: 1..8                           (elke pagina zo vaak)
+//   opts.orient: 'auto' | 'portrait' | 'landscape'
+// Elke pagina komt in het volgende vrije vak (linksboven eerst); is het vel vol,
+// dan volgt een nieuw vel. Auto draait een pagina een kwartslag als hij dan
+// groter in het vak past. Tussen de vakken staan lichte snijlijnen.
+//
+// info(buffer): aantal pagina's, maat van de eerste pagina (mm) en of het
+// waarschijnlijk een label/ticket is (kleine pagina).
+'use strict';
+
+const { PDFDocument, rgb, degrees } = require('pdf-lib');
+
+const PT_PER_MM = 72 / 25.4;
+const PAPER = {
+  a4: [595.28, 841.89],
+  a3: [841.89, 1190.55]
+};
+const GRID = {
+  full: { cols: 1, rows: 1 },
+  half: { cols: 1, rows: 2 },
+  quarter: { cols: 2, rows: 2 }
+};
+const CELL_MARGIN = 3 * PT_PER_MM; // 3 mm rondom in elk vak
+
+async function load(buffer) {
+  return PDFDocument.load(buffer, { ignoreEncryption: true, updateMetadata: false });
+}
+
+function pageGeometry(page) {
+  const { width, height } = page.getSize();
+  const rotation = ((page.getRotation().angle % 360) + 360) % 360;
+  const swapped = rotation === 90 || rotation === 270;
+  return { width, height, rotation, shownWidth: swapped ? height : width, shownHeight: swapped ? width : height };
+}
+
+async function info(buffer) {
+  const doc = await load(buffer);
+  const first = pageGeometry(doc.getPage(0));
+  const widthMm = Math.round(first.shownWidth / PT_PER_MM);
+  const heightMm = Math.round(first.shownHeight / PT_PER_MM);
+  const longSide = Math.max(widthMm, heightMm);
+  const shortSide = Math.min(widthMm, heightMm);
+  // A6 (105x148), 4x6 inch (102x152) en kleiner: een label of ticket.
+  const small = longSide <= 160 && shortSide <= 115;
+  return { pages: doc.getPageCount(), widthMm, heightMm, small };
+}
+
+function clampOptions(opts) {
+  const paper = PAPER[opts.paper] ? opts.paper : 'a4';
+  const size = GRID[opts.size] ? opts.size : 'full';
+  const copies = Math.min(8, Math.max(1, parseInt(opts.copies, 10) || 1));
+  const orient = ['auto', 'portrait', 'landscape'].includes(opts.orient) ? opts.orient : 'auto';
+  return { paper, size, copies, orient };
+}
+
+function drawCutLines(page, sheetW, sheetH, grid) {
+  const style = { thickness: 0.6, color: rgb(0.75, 0.75, 0.78), dashArray: [5, 4] };
+  for (let c = 1; c < grid.cols; c += 1) {
+    const x = (sheetW / grid.cols) * c;
+    page.drawLine({ start: { x, y: 0 }, end: { x, y: sheetH }, ...style });
+  }
+  for (let r = 1; r < grid.rows; r += 1) {
+    const y = (sheetH / grid.rows) * r;
+    page.drawLine({ start: { x: 0, y }, end: { x: sheetW, y }, ...style });
+  }
+}
+
+async function layout(items, rawOpts) {
+  const opts = clampOptions(rawOpts || {});
+  const [sheetW, sheetH] = PAPER[opts.paper];
+  const grid = GRID[opts.size];
+  const perSheet = grid.cols * grid.rows;
+  const cellW = sheetW / grid.cols;
+  const cellH = sheetH / grid.rows;
+
+  const out = await PDFDocument.create();
+  const queue = [];
+  for (const item of items) {
+    const src = await load(item.buffer);
+    const indices = src.getPageIndices();
+    const embedded = await out.embedPdf(src, indices);
+    indices.forEach((index, i) => {
+      const geometry = pageGeometry(src.getPage(index));
+      for (let n = 0; n < opts.copies; n += 1) queue.push({ page: embedded[i], geometry });
+    });
+  }
+  if (!queue.length) throw new Error('Geen pagina\'s om te plaatsen.');
+
+  let sheet = null;
+  queue.forEach((entry, index) => {
+    const slot = index % perSheet;
+    if (slot === 0) {
+      sheet = out.addPage([sheetW, sheetH]);
+      if (perSheet > 1) drawCutLines(sheet, sheetW, sheetH, grid);
+    }
+    const col = slot % grid.cols;
+    const row = Math.floor(slot / grid.cols);
+    const cellX = col * cellW;
+    const cellY = sheetH - (row + 1) * cellH; // pdf telt van onderen
+    const availW = cellW - 2 * CELL_MARGIN;
+    const availH = cellH - 2 * CELL_MARGIN;
+
+    const g = entry.geometry;
+    const fit = (w, h) => Math.min(availW / w, availH / h);
+    // Extra kwartslag (tegen de klok in) bovenop de draaiing die de pagina zelf al heeft.
+    let extra = 0;
+    const shownLandscape = g.shownWidth > g.shownHeight;
+    if (opts.orient === 'auto') {
+      if (fit(g.shownHeight, g.shownWidth) > fit(g.shownWidth, g.shownHeight) * 1.02) extra = 90;
+    } else if ((opts.orient === 'landscape') !== shownLandscape && g.shownWidth !== g.shownHeight) {
+      extra = 90;
+    }
+    const finalW = extra ? g.shownHeight : g.shownWidth;
+    const finalH = extra ? g.shownWidth : g.shownHeight;
+    const scale = fit(finalW, finalH);
+    const boxW = finalW * scale;
+    const boxH = finalH * scale;
+    // Midden in het vak.
+    const bx = cellX + (cellW - boxW) / 2;
+    const by = cellY + (cellH - boxH) / 2;
+
+    // Totale draaiing tegen de klok in: /Rotate van de pagina is met de klok mee.
+    const total = ((360 - g.rotation) + extra) % 360;
+    const w = g.width * scale;
+    const h = g.height * scale;
+    let x = bx;
+    let y = by;
+    if (total === 90) { x = bx + h; y = by; }
+    else if (total === 180) { x = bx + w; y = by + h; }
+    else if (total === 270) { x = bx; y = by + w; }
+    sheet.drawPage(entry.page, { x, y, xScale: scale, yScale: scale, rotate: degrees(total) });
+  });
+
+  return {
+    buffer: Buffer.from(await out.save()),
+    sheets: Math.ceil(queue.length / perSheet),
+    items: queue.length,
+    options: opts
+  };
+}
+
+module.exports = { layout, info, PAPER, GRID };

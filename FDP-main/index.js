@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const archiver = require('archiver');
 const PDFKitDocument = require('pdfkit');
 const office = require('./office');
+const pdfLayout = require('./pdf-layout');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
@@ -670,6 +671,74 @@ app.post('/office/pdf/:folder/:filename', async (req, res) => {
     return res.json({ ok: true, file: name });
   } catch (error) {
     return res.status(500).json({ error: 'Omzetten naar PDF mislukt: ' + error.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Labels en tickets: PDF op een hele, halve of kwart pagina, 1/2/4 keer, of
+// meerdere labels samen op één A4/A3-vel (stations met "labelTools").
+// GET /pdf-info/:folder/:filename   -> { pages, widthMm, heightMm, small }
+// GET /layout-pdf/:folder?files=[..]&paper=a4|a3&size=full|half|quarter&copies=1..8&orient=auto|portrait|landscape
+//     -> het vel als PDF om direct te printen (er wordt geen bestand opgeslagen)
+// ---------------------------------------------------------------------------
+function labelToolsFor(folder) {
+  const settings = stationSetting(folder);
+  return !!(settings && settings.labelTools);
+}
+
+function labelGuard(folder, res) {
+  if (!isValidFolder(folder) || !labelToolsFor(folder)) {
+    res.status(404).json({ error: 'Niet beschikbaar op deze computer.' });
+    return false;
+  }
+  const session = stationSessions.get(folder);
+  if (timerFolders.includes(folder) && (!session || session.stoppedAt)) {
+    res.status(423).json({ error: 'Deze computer is nog niet geactiveerd.' });
+    return false;
+  }
+  return true;
+}
+
+app.get('/pdf-info/:folder/:filename', async (req, res) => {
+  const { folder, filename } = req.params;
+  if (!labelGuard(folder, res)) return;
+  const file = sanitizeAndResolveFilePath(folder, filename);
+  if (!file || path.extname(filename).toLowerCase() !== '.pdf') return res.status(404).json({ error: 'PDF niet gevonden.' });
+  try {
+    const result = await pdfLayout.info(fs.readFileSync(file.filePath));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    return res.status(422).json({ error: 'Deze PDF kan niet gelezen worden.' });
+  }
+});
+
+app.get('/layout-pdf/:folder', async (req, res) => {
+  const { folder } = req.params;
+  if (!labelGuard(folder, res)) return;
+  let names = [];
+  try { names = JSON.parse(String(req.query.files || '[]')); } catch (error) { names = []; }
+  if (!Array.isArray(names) || !names.length || names.length > 40) return res.status(400).json({ error: 'Kies een of meer PDF-bestanden.' });
+  const items = [];
+  for (const name of names) {
+    const file = typeof name === 'string' ? sanitizeAndResolveFilePath(folder, name) : null;
+    if (!file || path.extname(name).toLowerCase() !== '.pdf') return res.status(404).json({ error: 'PDF niet gevonden: ' + name });
+    items.push({ buffer: fs.readFileSync(file.filePath) });
+  }
+  try {
+    const result = await pdfLayout.layout(items, {
+      paper: String(req.query.paper || 'a4'),
+      size: String(req.query.size || 'full'),
+      copies: req.query.copies,
+      orient: String(req.query.orient || 'auto')
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="labels.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Sheets', String(result.sheets));
+    return res.end(result.buffer);
+  } catch (error) {
+    return res.status(422).json({ error: 'Het vel kon niet gemaakt worden: ' + error.message });
   }
 });
 
@@ -1349,7 +1418,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
