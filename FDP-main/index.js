@@ -7,6 +7,7 @@ const archiver = require('archiver');
 const PDFKitDocument = require('pdfkit');
 const office = require('./office');
 const pdfLayout = require('./pdf-layout');
+const setupAnalytics = require('./analytics');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
@@ -1872,6 +1873,9 @@ app.get('/backoffice/api/report', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ day, today, days, timeZone: reportTimeZone, stations, totals });
 });
+
+// Kiosk-analyse: anonieme tik- en stapdata naar Neon (zie analytics.js).
+setupAnalytics(app, { express, stationSetting, accessForKey });
 
 app.get('/rapport', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
