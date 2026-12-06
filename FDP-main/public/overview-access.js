@@ -82,6 +82,11 @@
     + '<span class="fdp-links__name">Bestanden</span>'
     + '<span class="fdp-links__url">Alle geüploade bestanden van alle stations (alleen voor jou)</span>'
     + '<a class="fdp-links__btn fdp-links__btn--open" href="/beheer/' + encodeURIComponent(access.key) + '/bestanden" target="_blank" rel="noopener">Open</a>'
+    + '</div>'
+    + '<div class="fdp-links__row">'
+    + '<span class="fdp-links__name">Lightspeed</span>'
+    + '<span class="fdp-links__url">Kassakoppeling: instellingen, ID\'s opzoeken en verstuurde bonnen</span>'
+    + '<a class="fdp-links__btn fdp-links__btn--open" href="/beheer/' + encodeURIComponent(access.key) + '/lightspeed" target="_blank" rel="noopener">Open</a>'
     + '</div>';
 
   const container = document.querySelector('main .max-w-6xl') || document.querySelector('main');

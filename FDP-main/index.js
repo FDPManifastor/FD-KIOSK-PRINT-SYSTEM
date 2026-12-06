@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const archiver = require('archiver');
 const PDFKitDocument = require('pdfkit');
 const office = require('./office');
+const { createLightspeed } = require('./lightspeed');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
@@ -54,6 +55,8 @@ const validFolders = stationConfig.stations.map((station) => station.folder);
 function stationSetting(folder) {
   return stationSettings.get(folder) || null;
 }
+// Lightspeed-koppeling (bon bij "Betaald"); zie lightspeed.js.
+const lightspeed = createLightspeed({ config: stationConfig.lightspeed || {}, stationSetting, dataDir: 'uploads' });
 const maxUploadFilesPerRequest = 50;
 const accessLinkTtlMs = 10 * 60 * 1000;
 const supportedUploadExtensions = new Set(['.pdf', '.doc', '.docx', '.txt', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.avif', '.heic', '.heif']);
@@ -1349,7 +1352,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), lightspeed: lightspeed.infoFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
@@ -1922,8 +1925,10 @@ app.post('/backoffice/api/stations/:folder/print-correction', express.json({ lim
   return res.json({ ok: true, station: describeStation(folder) });
 });
 
-// Clears a finished session so the kiosk no longer shows the final amount.
-app.post('/backoffice/api/stations/:folder/reset', (req, res) => {
+// "Betaald": maakt het station vrij. Op stations met lightspeedSync gaat de
+// sessie eerst als bon naar Lightspeed (?payment=pin|contant). Lukt dat niet,
+// dan wordt het station toch vrijgemaakt en blijft de bon in de wachtrij.
+app.post('/backoffice/api/stations/:folder/reset', async (req, res) => {
   if (!requireBackoffice(req, res)) return;
   const folder = requireTimerFolder(req, res);
   if (!folder) return;
@@ -1933,10 +1938,67 @@ app.post('/backoffice/api/stations/:folder/reset', (req, res) => {
     return res.status(409).json({ error: 'Stop eerst de lopende sessie.', station: describeStation(folder) });
   }
 
+  let lightspeedResult = null;
+  if (current && lightspeed.enabledFor(folder)) {
+    const paid = describeStation(folder);
+    try {
+      lightspeedResult = await lightspeed.submitPaidSession(folder, paid, String((req.query && req.query.payment) || ''));
+    } catch (error) {
+      console.warn('Lightspeed-bon mislukt:', error.message);
+      lightspeedResult = { status: 'failed', error: error.message };
+    }
+    // Ondertussen kan het personeel al op een andere knop gedrukt hebben.
+    if (stationSessions.get(folder) !== current) {
+      return res.json({ ok: true, station: describeStation(folder), lightspeed: lightspeedResult });
+    }
+  }
+
   flushSessionLog(folder);
   stationSessions.delete(folder);
   saveStationSessions();
-  return res.json({ ok: true, station: describeStation(folder) });
+  return res.json({ ok: true, station: describeStation(folder), lightspeed: lightspeedResult });
+});
+
+// Lightspeed: stand van de koppeling en de laatste bonnen (voor het overzicht).
+app.get('/backoffice/api/lightspeed', (req, res) => {
+  if (!requireBackoffice(req, res)) return;
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(lightspeed.status());
+});
+
+app.post('/backoffice/api/lightspeed/:id/retry', async (req, res) => {
+  if (!requireBackoffice(req, res)) return;
+  const job = await lightspeed.retry(String(req.params.id), String((req.query && req.query.payment) || ''));
+  if (!job) return res.status(404).json({ error: 'Bon niet gevonden.' });
+  return res.json({ ok: true, job });
+});
+
+app.post('/backoffice/api/lightspeed/:id/cancel', (req, res) => {
+  if (!requireBackoffice(req, res)) return;
+  const job = lightspeed.cancel(String(req.params.id));
+  if (!job) return res.status(404).json({ error: 'Bon niet gevonden of al verstuurd.' });
+  return res.json({ ok: true, job });
+});
+
+// Beheerpagina Lightspeed (alleen eigenaar): stand, ID's opzoeken, wachtrij.
+app.get('/beheer/:key/lightspeed', (req, res) => {
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  return res.sendFile(path.join(__dirname, 'views', 'lightspeed.html'));
+});
+
+app.get('/beheer/:key/lightspeed/lookup', async (req, res) => {
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return res.status(404).json({ error: 'Link niet geldig.' });
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    return res.json(await lightspeed.lookup(String((req.query && req.query.name) || '').slice(0, 80)));
+  } catch (error) {
+    return res.status(502).json({ error: error.message });
+  }
 });
 
 // Browser page

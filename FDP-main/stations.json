@@ -12,6 +12,7 @@
     "printCounting": false,
     "officeTools": false,
     "freeSessionCoversPrints": false,
+    "lightspeedSync": false,
     "printPricing": {
       "bwA4": { "label": "zwart-wit A4", "tiers": [[150, 15], [300, 13], [500, 11], [750, 10], [1000, 9], [null, 7]] },
       "bwA3": { "label": "zwart-wit A3", "tiers": [[150, 30], [300, 25], [500, 22], [750, 20], [1000, 18], [null, 14]] },
@@ -34,6 +35,17 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht" },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCounting": true, "officeTools": true }
-  ]
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCounting": true, "officeTools": true, "lightspeedSync": true, "lightspeedRegister": "test" }
+  ],
+  "lightspeed": {
+    "_uitleg": "Koppeling met Lightspeed Retail (X-Series): bij 'Betaald' komt de sessie als bon in Lightspeed. Alleen voor stations met lightspeedSync: true. Token en domein staan NIET hier maar in de omgeving (LIGHTSPEED_TOKEN, LIGHTSPEED_DOMAIN_PREFIX). De ID's hieronder zijn op te zoeken via /beheer/<sleutel>/lightspeed. saleState 'closed' = afgeronde bon met betaling (PIN/contant kiest het personeel); 'parked' = geparkeerde bon die op de kassa wordt afgerekend. registers: kassa per locatie (sleutel = location, of lightspeedRegister van het station).",
+    "apiVersion": "2026-10",
+    "saleState": "closed",
+    "taxRatePercent": 21,
+    "userId": "",
+    "taxId": "",
+    "paymentTypes": { "pin": "", "contant": "" },
+    "products": { "computer": "", "bwA4": "", "bwA3": "", "colorA4": "", "colorA3": "" },
+    "registers": { "amsterdam": "", "utrecht": "", "hoogvliet": "", "test": "" }
+  }
 }
