@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="nl">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>FD Printing Center - Lightspeed</title>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+   body { font-family: 'Manrope', system-ui, sans-serif; }
+   .tabular { font-variant-numeric: tabular-nums; }
+   td, th { padding: .35rem .5rem; text-align: left; vertical-align: top; }
+   code { font-size: .8rem; background: #f4f4f5; border-radius: .3rem; padding: .05rem .3rem; word-break: break-all; }
+  </style>
+ </head>
+ <body class="bg-zinc-100 text-zinc-900">
+  <header class="bg-gradient-to-r from-red-800 via-red-600 to-red-500 text-white">
+   <div class="max-w-5xl mx-auto px-4 py-5">
+    <p class="text-xs font-bold uppercase tracking-[0.22em] text-white/80">FD Printing Center</p>
+    <h1 class="text-2xl font-extrabold">Lightspeed-koppeling</h1>
+   </div>
+  </header>
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+   <section class="rounded-2xl bg-white p-5 shadow-md space-y-3">
+    <h2 class="text-lg font-extrabold">Stand van de koppeling</h2>
+    <div id="status" class="text-sm">Laden...</div>
+   </section>
+
+   <section class="rounded-2xl bg-white p-5 shadow-md space-y-3">
+    <h2 class="text-lg font-extrabold">ID's opzoeken in Lightspeed</h2>
+    <p class="text-sm text-zinc-600">Haalt de kassa's, medewerkers, BTW-tarieven, betaalwijzen en producten op. Zet de ID's daarna in <code>stations.json</code> onder <code>"lightspeed"</code>.</p>
+    <div class="flex flex-wrap gap-2">
+     <input id="product-name" class="flex-1 min-w-[12rem] rounded-lg border border-zinc-300 px-3 py-2 text-sm" placeholder="Productnaam zoeken (leeg = Computergebruik en Print)">
+     <button id="lookup-btn" class="rounded-lg bg-zinc-800 hover:bg-zinc-900 text-white font-bold px-4 py-2 text-sm">Opzoeken</button>
+    </div>
+    <div id="lookup" class="space-y-4 text-sm"></div>
+   </section>
+
+   <section class="rounded-2xl bg-white p-5 shadow-md space-y-3">
+    <h2 class="text-lg font-extrabold">Laatste bonnen</h2>
+    <div id="jobs" class="text-sm">Laden...</div>
+   </section>
+  </main>
+
+  <script>
+   (function () {
+    const key = decodeURIComponent((location.pathname.match(/^\/beheer\/([^/]+)\/lightspeed/) || [])[1] || '');
+    const statusBox = document.getElementById('status');
+    const jobsBox = document.getElementById('jobs');
+    const lookupBox = document.getElementById('lookup');
+
+    function esc(text) {
+     return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    }
+    function euro(cents) { return '€' + (cents / 100).toFixed(2).replace('.', ','); }
+    function when(ts) { return ts ? new Date(ts).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
+
+    async function api(path, method) {
+     const response = await fetch(path, { method: method || 'GET', cache: 'no-store', headers: { 'x-access-key': key } });
+     const data = await response.json().catch(function () { return {}; });
+     if (!response.ok) throw new Error(data.error || ('Status ' + response.status));
+     return data;
+    }
+
+    const statusLabels = { sent: ['Verstuurd', 'bg-emerald-600'], retrying: ['Opnieuw proberen', 'bg-amber-500'], pending: ['Bezig', 'bg-zinc-500'], failed: ['Niet gelukt', 'bg-red-700'], cancelled: ['Geannuleerd', 'bg-zinc-400'] };
+
+    async function load() {
+     try {
+      const data = await api('/backoffice/api/lightspeed');
+      const c = data.configured;
+      statusBox.innerHTML = '<ul class="space-y-1">'
+       + '<li>Domein: ' + (c.domainPrefix ? '<code>' + esc(c.domainPrefix) + '.retail.lightspeed.app</code>' : (c.baseUrl ? 'test-URL' : '<b class="text-red-700">niet ingesteld</b>')) + '</li>'
+       + '<li>Token: ' + (c.token ? '✓ ingesteld' : '<b class="text-red-700">niet ingesteld</b>') + '</li>'
+       + '<li>API-versie <code>' + esc(c.apiVersion) + '</code> · bon ' + (c.saleState === 'parked' ? 'geparkeerd (afrekenen op de kassa)' : 'afgerond met betaling') + ' · BTW ' + esc(c.taxRatePercent) + '%</li>'
+       + '<li>Betaalwijzen: ' + (data.payments.length ? data.payments.map(esc).join(', ') : '—') + '</li>'
+       + '</ul>'
+       + (data.missing.length
+        ? '<p class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 font-semibold text-amber-900">Nog in te vullen: ' + data.missing.map(function (m) { return '<code>' + esc(m) + '</code>'; }).join(' ') + '</p>'
+        : '<p class="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 font-semibold text-emerald-900">✓ Alles ingesteld.</p>');
+      jobsBox.innerHTML = data.jobs.length ? '<table class="w-full"><thead><tr class="text-xs uppercase text-zinc-500"><th>Wanneer</th><th>Station</th><th>Bedrag</th><th>Status</th><th></th></tr></thead><tbody>'
+       + data.jobs.map(function (job) {
+        const st = statusLabels[job.status] || [job.status, 'bg-zinc-500'];
+        const open = job.status !== 'sent' && job.status !== 'cancelled';
+        return '<tr class="border-t border-zinc-200"><td class="whitespace-nowrap">' + when(job.paidAt) + '</td><td>' + esc(job.name) + '</td>'
+         + '<td class="tabular whitespace-nowrap">' + euro(job.totalCents) + (job.payment ? ' · ' + esc(job.payment) : '') + '</td>'
+         + '<td><span class="rounded-full px-2 py-0.5 text-xs font-bold text-white ' + st[1] + '">' + st[0] + '</span>'
+         + (job.invoiceNumber ? ' <code>' + esc(job.invoiceNumber) + '</code>' : '')
+         + '<div class="text-xs text-zinc-500 mt-1">' + job.lines.map(function (l) { return l.quantity + '× ' + esc(l.label) + ' à ' + euro(l.unitCents); }).join('<br>') + '</div>'
+         + (job.error ? '<div class="text-xs text-red-700 mt-1">' + esc(job.error) + '</div>' : '') + '</td>'
+         + '<td class="whitespace-nowrap">' + (open
+          ? (data.payments.length > 1 && !job.payment
+           ? data.payments.map(function (p) { return '<button data-retry="' + esc(job.id) + '" data-payment="' + esc(p) + '" class="mb-1 block rounded bg-zinc-800 text-white text-xs font-bold px-2 py-1">Opnieuw (' + esc(p) + ')</button>'; }).join('')
+           : '<button data-retry="' + esc(job.id) + '" class="mb-1 block rounded bg-zinc-800 text-white text-xs font-bold px-2 py-1">Opnieuw</button>')
+           + '<button data-cancel="' + esc(job.id) + '" class="block rounded bg-zinc-200 text-zinc-800 text-xs font-bold px-2 py-1">Annuleren</button>'
+          : '') + '</td></tr>';
+       }).join('') + '</tbody></table>' : '<p class="text-zinc-500">Nog geen bonnen.</p>';
+     } catch (error) {
+      statusBox.textContent = 'Laden mislukt: ' + error.message;
+     }
+    }
+
+    function table(title, rows, fields) {
+     if (!Array.isArray(rows)) return '<div><h3 class="font-extrabold">' + title + '</h3><p class="text-red-700">' + esc(rows && rows.error) + '</p></div>';
+     if (!rows.length) return '<div><h3 class="font-extrabold">' + title + '</h3><p class="text-zinc-500">Niets gevonden.</p></div>';
+     return '<div><h3 class="font-extrabold">' + title + '</h3><div class="overflow-x-auto"><table class="w-full"><thead><tr class="text-xs uppercase text-zinc-500">'
+      + fields.map(function (f) { return '<th>' + f + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + rows.map(function (row) {
+       return '<tr class="border-t border-zinc-200">' + fields.map(function (f) {
+        const v = row[f];
+        return '<td>' + (/id$/.test(f) && v ? '<code>' + esc(v) + '</code>' : esc(v)) + '</td>';
+       }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+    }
+
+    document.getElementById('lookup-btn').addEventListener('click', async function () {
+     const btn = this;
+     btn.disabled = true;
+     lookupBox.textContent = 'Bezig met opzoeken...';
+     try {
+      const name = document.getElementById('product-name').value.trim();
+      const response = await fetch('/beheer/' + encodeURIComponent(key) + '/lightspeed/lookup' + (name ? '?name=' + encodeURIComponent(name) : ''), { cache: 'no-store' });
+      const data = await response.json();
+      if (data.error) throw new Error(data.error);
+      lookupBox.innerHTML = table("Kassa's (registers → <code>registers</code>)", data.registers, ['name', 'id', 'outlet_id'])
+       + table('Winkels (outlets)', data.outlets, ['name', 'id'])
+       + table('Medewerkers (→ <code>userId</code>, op wiens naam de bon komt)', data.users, ['display_name', 'username', 'id'])
+       + table('BTW (→ <code>taxId</code>, meestal 21%)', data.taxes, ['name', 'rate', 'id'])
+       + table('Betaalwijzen (→ <code>paymentTypes</code>; gebruik config_id als die er is, anders id)', data.paymentTypes, ['name', 'config_id', 'id'])
+       + table('Producten (→ <code>products</code>)', data.products, ['name', 'sku', 'price_including_tax', 'id', 'error']);
+     } catch (error) {
+      lookupBox.innerHTML = '<p class="text-red-700 font-semibold">' + esc(error.message) + '</p>';
+     }
+     btn.disabled = false;
+    });
+
+    jobsBox.addEventListener('click', async function (event) {
+     const retry = event.target.closest('[data-retry]');
+     const cancel = event.target.closest('[data-cancel]');
+     if (!retry && !cancel) return;
+     if (cancel && !window.confirm('Deze bon niet meer naar Lightspeed sturen?')) return;
+     (retry || cancel).disabled = true;
+     try {
+      if (retry) {
+       const payment = retry.getAttribute('data-payment');
+       await api('/backoffice/api/lightspeed/' + encodeURIComponent(retry.getAttribute('data-retry')) + '/retry' + (payment ? '?payment=' + encodeURIComponent(payment) : ''), 'POST');
+      } else {
+       await api('/backoffice/api/lightspeed/' + encodeURIComponent(cancel.getAttribute('data-cancel')) + '/cancel', 'POST');
+      }
+     } catch (error) {
+      window.alert(error.message);
+     }
+     load();
+    });
+
+    load();
+    setInterval(load, 15000);
+   })();
+  </script>
+ </body>
+</html>

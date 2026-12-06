@@ -75,6 +75,15 @@
     '.st-fixbtns button{flex:1;border:0;border-radius:.45rem;padding:.4rem;font-weight:800;font-size:.78rem;cursor:pointer}',
     '.st-fixsave{background:#2563eb;color:#fff}.st-fixcancel{background:#e5e7eb;color:#374151}',
     '.st-prints__off{display:inline-block;margin-left:.3rem;border-radius:.3rem;background:#fee2e2;color:#b91c1c;padding:0 .3rem;font-size:.7rem}',
+    '.st-ls{margin:-.3rem 0 .5rem;font-size:.72rem;font-weight:700;color:#6b7280}',
+    '.st-ls--warn{color:#b45309}',
+    '.st-paid{background:#374151}.st-paid:hover{background:#1f2937}',
+    '.st-lsnote{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:.5rem;width:min(34rem,calc(100vw - 2rem))}',
+    '.st-lsnote__item{display:flex;align-items:flex-start;gap:.6rem;border-radius:.9rem;padding:.75rem .9rem;color:#fff;background:#16a34a;',
+    'font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:.85rem;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.25)}',
+    '.st-lsnote__item--bad{background:#b91c1c}.st-lsnote__item--skip{background:#374151}',
+    '.st-lsnote__item div{flex:1}.st-lsnote__item small{display:block;font-weight:600;opacity:.92;margin-top:.15rem}',
+    '.st-lsnote__item button{border:0;border-radius:.5rem;background:rgba(255,255,255,.22);color:#fff;font-weight:800;padding:.35rem .6rem;cursor:pointer}',
     '.st-error{margin:0 0 1rem;border-radius:.6rem;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:600;font-size:.85rem;padding:.6rem .8rem}'
   ].join('');
   document.head.appendChild(style);
@@ -140,8 +149,28 @@
   const main = document.querySelector('main .max-w-6xl') || document.body;
   main.insertBefore(errorBox, main.firstChild);
 
-  function button(action, folder, cls, label) {
-    return '<button type="button" class="st-btn ' + cls + '" data-st-action="' + action + '" data-st-folder="' + folder + '">' + label + '</button>';
+  function button(action, folder, cls, label, payment) {
+    return '<button type="button" class="st-btn ' + cls + '" data-st-action="' + action + '" data-st-folder="' + folder + '"'
+      + (payment ? ' data-st-payment="' + payment + '"' : '') + '>' + label + '</button>';
+  }
+
+  // "Betaald": op stations met Lightspeed-koppeling gaat de bon naar Lightspeed.
+  // Met een afgeronde bon kiest het personeel de betaalwijze (PIN of contant).
+  const paymentLabels = { pin: 'Betaald PIN', contant: 'Betaald contant' };
+  function paidButtons(folder, station, free) {
+    const ls = station.lightspeed;
+    if (!ls || !(station.costCents > 0)) return button('reset', folder, 'st-clear', free ? 'Vrijmaken' : 'Betaald');
+    if (ls.payments && ls.payments.length > 1) {
+      return ls.payments.map(function (p) { return button('reset', folder, 'st-paid', paymentLabels[p] || ('Betaald ' + p), p); }).join('');
+    }
+    return button('reset', folder, 'st-paid', 'Betaald', ls.payments && ls.payments[0]);
+  }
+
+  function lightspeedLine(station) {
+    const ls = station.lightspeed;
+    if (!ls || !(station.costCents > 0)) return '';
+    if (!ls.ready) return '<p class="st-ls st-ls--warn">⚠ Lightspeed nog niet ingesteld · bon komt in de wachtrij</p>';
+    return '<p class="st-ls">🧾 Bij Betaald gaat de bon naar Lightspeed' + (ls.state === 'parked' ? ' (geparkeerd, afrekenen op de kassa)' : '') + '</p>';
   }
 
   // Klant drukte zelf op "Ik ben klaar" en is nog niet afgerekend.
@@ -187,7 +216,8 @@
           + (done ? '<div class="st-done"><span>✋</span><div>Klant is klaar' + (free ? '' : ' · afrekenen') + '<small data-st-ago></small></div></div>' : '')
           + nums + '<p class="st-sub">' + clock(station.startedAt) + ' - ' + clock(station.stoppedAt) + (free ? ' · vrije sessie' : ' · te betalen') + (station.stoppedBy === 'customer' ? ' · klant heeft afgerond' : '') + '</p>'
           + (free || station.printCounting ? '' : '<p class="st-sub" style="margin-top:-.4rem">Alleen tijd · excl. printen</p>')
-          + '<div class="st-actions">' + button('start', folder, 'st-on', 'Aan') + freeBtn + button('reset', folder, 'st-clear', free ? 'Vrijmaken' : 'Betaald') + '</div>'
+          + lightspeedLine(station)
+          + '<div class="st-actions">' + button('start', folder, 'st-on', 'Aan') + freeBtn + paidButtons(folder, station, free) + '</div>'
       };
     }
 
@@ -215,7 +245,7 @@
 
     panels.forEach(function (panel, folder) {
       const station = stations.get(folder);
-      const layoutKey = station ? station.status + '-' + station.startedAt + '-' + (station.pausedAt || '') + (station.pausedBy || '') + (station.stoppedBy || '') + (station.free ? '-free' : '') : 'disabled';
+      const layoutKey = station ? station.status + '-' + station.startedAt + '-' + (station.pausedAt || '') + (station.pausedBy || '') + (station.stoppedBy || '') + (station.free ? '-free' : '') + (station.lightspeed ? '-ls' + (station.costCents > 0) + station.lightspeed.ready + (station.lightspeed.payments || []).join() : '') : 'disabled';
       if (panel.layout !== layoutKey) {
         const layout = layoutFor(folder, station);
         panel.el.className = layout.cls;
@@ -404,17 +434,91 @@
     render();
   }
 
-  async function act(action, folder) {
+  async function act(action, folder, payment) {
     if (action === 'stop' && !window.confirm('Sessie stoppen? Het bedrag staat dan vast om af te rekenen.')) return;
     try {
-      const path = action === 'start-free' ? 'start?mode=free' : action;
-      await api('/backoffice/api/stations/' + encodeURIComponent(folder) + '/' + path, 'POST');
+      let path = action === 'start-free' ? 'start?mode=free' : action;
+      if (action === 'reset' && payment) path += '?payment=' + encodeURIComponent(payment);
+      const data = await api('/backoffice/api/stations/' + encodeURIComponent(folder) + '/' + path, 'POST');
+      if (action === 'reset' && data.lightspeed) showLightspeed(data.lightspeed);
       loadError = '';
     } catch (error) {
       loadError = error.message;
     }
     await refresh();
   }
+
+  // Melding onderin na "Betaald": bon verstuurd, of niet gelukt (met Opnieuw).
+  const lsNote = document.createElement('div');
+  lsNote.className = 'st-lsnote';
+  document.body.appendChild(lsNote);
+
+  function escapeHtml(text) {
+    return String(text || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  function showLightspeed(result) {
+    if (!result || result.status === 'off') return;
+    if (result.id) shownFailed.add(result.id);
+    const item = document.createElement('div');
+    let cls = 'st-lsnote__item';
+    let text;
+    if (result.status === 'sent') {
+      text = '🧾 Bon in Lightspeed: ' + escapeHtml(result.name) + ' ' + euro(result.totalCents) + (result.payment ? ' · ' + (result.payment === 'pin' ? 'PIN' : escapeHtml(result.payment)) : '')
+        + '<small>' + (result.invoiceNumber ? 'Bonnummer ' + escapeHtml(result.invoiceNumber) + ' · ' : '') + result.lines.length + ' regel' + (result.lines.length === 1 ? '' : 's') + '</small>';
+    } else if (result.status === 'skipped') {
+      cls += ' st-lsnote__item--skip';
+      text = 'Geen bon naar Lightspeed<small>' + escapeHtml(result.reason) + '</small>';
+    } else {
+      cls += ' st-lsnote__item--bad';
+      text = '⚠ Bon niet in Lightspeed: ' + escapeHtml(result.name) + ' ' + euro(result.totalCents || 0)
+        + '<small>' + escapeHtml(result.error) + (result.status === 'retrying' ? ' · wordt elke minuut opnieuw geprobeerd' : '') + '</small>';
+    }
+    item.className = cls;
+    item.innerHTML = '<div>' + text + '</div>'
+      + (result.id && result.status !== 'sent' && result.status !== 'skipped' ? '<button type="button" data-ls-retry="' + escapeHtml(result.id) + '">Opnieuw</button>' : '')
+      + '<button type="button" data-ls-close>✕</button>';
+    lsNote.appendChild(item);
+    if (result.status === 'sent' || result.status === 'skipped') setTimeout(function () { item.remove(); }, 8000);
+  }
+
+  lsNote.addEventListener('click', async function (event) {
+    const close = event.target.closest('[data-ls-close]');
+    const again = event.target.closest('[data-ls-retry]');
+    if (close) { close.closest('.st-lsnote__item').remove(); return; }
+    if (!again) return;
+    again.disabled = true;
+    const item = again.closest('.st-lsnote__item');
+    try {
+      const data = await api('/backoffice/api/lightspeed/' + encodeURIComponent(again.getAttribute('data-ls-retry')) + '/retry', 'POST');
+      item.remove();
+      showLightspeed(data.job);
+    } catch (error) {
+      again.disabled = false;
+      loadError = 'Opnieuw versturen mislukt: ' + error.message;
+      render();
+    }
+  });
+
+  // Bonnen die nog niet in Lightspeed staan (bijv. na een storing) blijven zichtbaar.
+  const shownFailed = new Set();
+  async function checkLightspeedQueue() {
+    let any = false;
+    stations.forEach(function (s) { if (s.lightspeed) any = true; });
+    if (!any) return;
+    try {
+      const data = await api('/backoffice/api/lightspeed');
+      (data.jobs || []).forEach(function (job) {
+        if ((job.status === 'failed' || job.status === 'retrying') && !shownFailed.has(job.id) && panels.has(job.folder)
+          && !lsNote.querySelector('[data-ls-retry="' + job.id + '"]')) {
+          shownFailed.add(job.id);
+          showLightspeed(job);
+        }
+      });
+    } catch (error) { /* niet belangrijk genoeg om te melden */ }
+  }
+  setTimeout(checkLightspeedQueue, 2000);
+  setInterval(checkLightspeedQueue, 60000);
 
   document.addEventListener('click', function (event) {
     const open = event.target.closest('[data-st-fix]');
@@ -442,7 +546,7 @@
     if (!btn) return;
     event.preventDefault();
     btn.disabled = true;
-    act(btn.getAttribute('data-st-action'), btn.getAttribute('data-st-folder'));
+    act(btn.getAttribute('data-st-action'), btn.getAttribute('data-st-folder'), btn.getAttribute('data-st-payment'));
   });
 
   refresh();
