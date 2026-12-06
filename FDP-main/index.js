@@ -1280,9 +1280,13 @@ function describePrints(folder, session) {
   printTypes.forEach((type) => {
     const base = session.printBase ? session.printBase[type] : null;
     const now = session.printNow ? session.printNow[type] : null;
-    counts[type] = Number.isFinite(base) && Number.isFinite(now) ? Math.max(0, now - base) : 0;
+    const made = Number.isFinite(base) && Number.isFinite(now) ? Math.max(0, now - base) : 0;
+    // Correctie door het personeel (eigen printjes, misdrukken): niet meerekenen.
+    const deduct = session.printDeduct ? Math.max(0, Math.floor(Number(session.printDeduct[type]) || 0)) : 0;
+    counts[type] = Math.max(0, made - deduct);
   });
   const result = calculatePrints(folder, counts);
+  result.deduct = session.printDeduct ? { ...session.printDeduct } : null;
   if (session.free && stationSetting(folder).freeSessionCoversPrints) result.cents = 0;
   result.started = !!session.printBase;
   return result;
@@ -1523,6 +1527,14 @@ app.get('/station/status/:folder', (req, res) => {
   return res.json(describeStation(folder));
 });
 
+// Prijzen voor de prijslijst op het kioskscherm (één bron: stations.json).
+app.get('/station/prices/:folder', (req, res) => {
+  const folder = req.params.folder;
+  if (!isValidFolder(folder)) return res.status(404).json({ error: 'Onbekend station.' });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ pricing: pricingFor(folder), printPricing: printPricingFor(folder) });
+});
+
 app.get('/backoffice', (req, res) => {
   res.sendFile(path.join(publicDir, 'backoffice.html'));
 });
@@ -1707,6 +1719,32 @@ function logFinishedSession(folder, session, station) {
   }
 }
 
+// Een al weggeschreven sessie bijwerken (bijv. na een printcorrectie bij het afrekenen).
+function updateLoggedSession(folder, session) {
+  try {
+    if (!fs.existsSync(sessionLogFile)) return;
+    const station = describeStation(folder);
+    const lines = fs.readFileSync(sessionLogFile, 'utf8').split('\n');
+    let changed = false;
+    const updated = lines.map((line) => {
+      if (!line) return line;
+      try {
+        const entry = JSON.parse(line);
+        if (entry.folder !== folder || entry.startedAt !== session.startedAt) return line;
+        changed = true;
+        entry.costCents = station.costCents;
+        entry.prints = station.prints ? { counts: station.prints.counts, pages: station.prints.pages, cents: station.prints.cents } : null;
+        return JSON.stringify(entry);
+      } catch (error) {
+        return line;
+      }
+    });
+    if (changed) fs.writeFileSync(sessionLogFile, updated.join('\n'));
+  } catch (error) {
+    console.warn('Sessielog kon niet bijgewerkt worden:', error.message);
+  }
+}
+
 function flushSessionLog(folder, startedAt) {
   const session = stationSessions.get(folder);
   if (!session || !session.logPending || !session.stoppedAt) return;
@@ -1856,6 +1894,31 @@ app.post('/backoffice/api/stations/:folder/resume', (req, res) => {
   current.pausedAt = null;
   current.pausedBy = null;
   saveStationSessions();
+  return res.json({ ok: true, station: describeStation(folder) });
+});
+
+// Printjes corrigeren: het personeel geeft per soort aan hoeveel printjes niet
+// meegerekend worden (eigen printjes op deze printer, misdrukken, papierstoring).
+// Het getal vervangt de vorige correctie; 0 overal = geen correctie.
+app.post('/backoffice/api/stations/:folder/print-correction', express.json({ limit: '4kb' }), (req, res) => {
+  if (!requireBackoffice(req, res)) return;
+  const folder = requireTimerFolder(req, res);
+  if (!folder) return;
+  if (!printCountingFor(folder)) return res.status(404).json({ error: 'Dit station telt geen printjes.' });
+
+  const current = stationSessions.get(folder);
+  if (!current) return res.status(409).json({ error: 'Er is geen sessie om te corrigeren.', station: describeStation(folder) });
+
+  const deduct = {};
+  for (const type of printTypes) {
+    const value = Number(req.body && req.body[type]);
+    if (!Number.isFinite(value) || value < 0 || value > 100000) return res.status(400).json({ error: 'Ongeldig aantal.' });
+    if (value > 0) deduct[type] = Math.floor(value);
+  }
+  current.printDeduct = Object.keys(deduct).length ? deduct : null;
+  saveStationSessions();
+  if (current.stoppedAt && !current.logPending) updateLoggedSession(folder, current);
+  console.log(`Station ${folder}: printcorrectie ${JSON.stringify(deduct)}`);
   return res.json({ ok: true, station: describeStation(folder) });
 });
 

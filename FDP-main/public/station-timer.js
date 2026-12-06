@@ -139,6 +139,9 @@
     '.fdp-bill__head{display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:.95rem}',
     '.fdp-bill__head span:first-child{display:flex;align-items:center;gap:.4rem}',
     '.fdp-bill__line{display:flex;justify-content:space-between;gap:1rem;margin-top:.15rem;font-weight:600;color:rgba(255,255,255,.75)}',
+    '.fdp-station-timer--bill .fdp-station-timer__row{align-items:center}',
+    '.fdp-bill__clock{display:inline-flex;align-items:center;margin-left:.35rem;padding:.05rem .45rem;border-radius:.4rem;background:rgba(255,255,255,.14);font-size:.9rem;font-weight:800}',
+    '.fdp-bill__clock .fdp-station-timer__dot{margin-right:.3rem}',
     '.fdp-bill__chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem;font-size:.78rem;font-weight:600;color:rgba(255,255,255,.75)}',
     '.fdp-chip{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.18rem .6rem .18rem .3rem;font-weight:800;font-size:.8rem;letter-spacing:.02em;white-space:nowrap}',
     '.fdp-chip b{font-weight:900}',
@@ -191,10 +194,17 @@
     return { free, time, prints, total: time.costCents + prints.cents };
   }
 
-  // Kort en duidelijk voor de klant: twee regels met elk één bedrag.
+  // Kort en duidelijk voor de klant: bovenaan het totaal, daaronder twee blokken.
+  // Computergebruik heeft de tijd en de teller in hetzelfde blok.
   // De volledige uitsplitsing (staffels, prijs per printje) staat bij het personeel.
-  function billHtml(parts) {
-    const computerSub = parts.free ? t('freeUse') : t('inclStart').replace('{price}', euro(station.pricing.baseCents));
+  function billHtml(parts, elapsed) {
+    const status = station.status;
+    let computerSub;
+    if (parts.free) computerSub = t('freeUse') + ' · ' + t('freeText');
+    else if (status === 'paused') computerSub = t('pausedText');
+    else if (status === 'stopped') computerSub = t('inclStart').replace('{price}', euro(station.pricing.baseCents));
+    else computerSub = t('inclStart').replace('{price}', euro(station.pricing.baseCents)) + '<br>'
+      + t('next').replace('{price}', euro(station.pricing.stepCents)) + ' ' + duration(parts.time.msUntilNext);
     const printsFree = parts.prints.pages > 0 && parts.prints.cents === 0;
     // Per soort een label: aantal, papierformaat en ZW (zwart-wit) of KL (kleur).
     const printSub = (parts.prints.lines || []).map(function (line) {
@@ -203,7 +213,8 @@
       return '<span class="fdp-chip fdp-chip--' + (color ? 'cl' : 'bw') + '"><i></i><b>' + line.count + '×</b> ' + size + ' ' + t(color ? 'cl' : 'bw') + '</span>';
     }).join('') || t('noPrints');
     return '<div class="fdp-bill">'
-      + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>'
+      + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse')
+      + ' <span class="fdp-bill__clock">' + (status === 'active' ? '<span class="fdp-station-timer__dot"></span>' : '') + duration(elapsed) + '</span></span><span>' + euro(parts.time.costCents) + '</span></div>'
       + '<div class="fdp-bill__line"><span>' + computerSub + '</span></div></div>'
       + '<div class="fdp-bill__group" data-part="print-group"><div class="fdp-bill__head"><span>&#128424; ' + t('printing') + '</span><span>' + (printsFree ? t('printFree') : euro(parts.prints.cents)) + '</span></div>'
       + '<div class="fdp-bill__chips">' + printSub + '</div></div>'
@@ -215,24 +226,18 @@
     const status = station.status;
     const paused = status === 'paused';
     const ended = status === 'stopped';
-    let label = '<span class="fdp-station-timer__dot"></span>' + (parts.free ? t('freeLabel') : t('label'));
-    if (paused) label = '&#10073;&#10073; ' + t('paused');
-    if (ended) label = t('endedTitle');
-    let footer = '';
-    if (ended) footer = '<p class="fdp-station-timer__next" style="color:#fff">' + (parts.free && !parts.total ? t('freeEndedText') : t('endedText')) + '</p>';
-    else if (paused) footer = '<p class="fdp-station-timer__next">' + t('pausedText') + '</p>';
-    else if (parts.free) footer = '<p class="fdp-station-timer__next">' + t('freeText') + '</p>';
-    else footer = '<p class="fdp-station-timer__next">' + t('next').replace('{price}', euro(station.pricing.stepCents)) + ' ' + duration(parts.time.msUntilNext) + '</p>';
+    let label = parts.free ? t('freeLabel') : t('total');
+    if (paused) label = '&#10073;&#10073; ' + t('paused') + ' · ' + t('total');
+    if (ended) label = t('endedTitle') + ' · ' + t('total');
+    const footer = ended ? '<p class="fdp-station-timer__next" style="color:#fff">' + (parts.free && !parts.total ? t('freeEndedText') : t('endedText')) + '</p>' : '';
 
     box.dataset.layout = 'bill';
     box.className = 'fdp-station-timer fdp-station-timer--bill' + (ended ? ' fdp-station-timer--ended' : '') + (paused ? ' fdp-station-timer--paused' : '') + (parts.free && !ended ? ' fdp-station-timer--free' : '');
     box.innerHTML = '<div class="fdp-station-timer__row">'
-      + '<div><p class="fdp-station-timer__label">' + label + '</p>'
-      + '<p class="fdp-station-timer__time">' + duration(elapsed) + '</p></div>'
-      + '<div><p class="fdp-station-timer__label" style="text-align:right">' + t('total') + '</p>'
-      + '<p class="fdp-station-timer__cost">' + euro(parts.total) + '</p></div>'
+      + '<p class="fdp-station-timer__label">' + label + '</p>'
+      + '<p class="fdp-station-timer__cost">' + euro(parts.total) + '</p>'
       + '</div>'
-      + billHtml(parts)
+      + billHtml(parts, elapsed)
       + footer;
     if (lastPages !== null && parts.prints.pages > lastPages) {
       const group = box.querySelector('[data-part="print-group"]');

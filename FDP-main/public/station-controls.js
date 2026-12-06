@@ -65,6 +65,15 @@
     '.st-bill__row{display:flex;justify-content:space-between;gap:.75rem;font-weight:800}',
     '.st-bill__row+.st-bill__detail,.st-bill__detail{margin:0 0 .3rem;font-size:.72rem;font-weight:600;color:#6b7280}',
     '.st-bill__total{display:flex;justify-content:space-between;gap:.75rem;margin-top:.2rem;padding-top:.3rem;border-top:2px solid #d1d5db;font-weight:900;font-size:.95rem;color:#111827}',
+    '.st-fix{display:block;margin:-.3rem 0 .55rem;border:0;background:none;padding:0;font-size:.75rem;font-weight:800;color:#2563eb;text-decoration:underline;cursor:pointer}',
+    '.st-fixform{margin:-.2rem 0 .6rem;border-radius:.6rem;background:#fff;border:2px solid #93c5fd;padding:.55rem .6rem;font-size:.75rem;color:#374151}',
+    '.st-fixform p{margin:0 0 .4rem;font-weight:700}',
+    '.st-fixgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem}',
+    '.st-fixgrid label{display:flex;flex-direction:column;gap:.15rem;font-weight:800;font-size:.7rem}',
+    '.st-fixgrid input{width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:.4rem;padding:.3rem;font-size:.9rem;font-weight:700}',
+    '.st-fixbtns{display:flex;gap:.35rem;margin-top:.45rem}',
+    '.st-fixbtns button{flex:1;border:0;border-radius:.45rem;padding:.4rem;font-weight:800;font-size:.78rem;cursor:pointer}',
+    '.st-fixsave{background:#2563eb;color:#fff}.st-fixcancel{background:#e5e7eb;color:#374151}',
     '.st-prints__off{display:inline-block;margin-left:.3rem;border-radius:.3rem;background:#fee2e2;color:#b91c1c;padding:0 .3rem;font-size:.7rem}',
     '.st-error{margin:0 0 1rem;border-radius:.6rem;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:600;font-size:.85rem;padding:.6rem .8rem}'
   ].join('');
@@ -168,7 +177,7 @@
     }
 
     const nums = '<div class="st-nums"><span class="st-time" data-st-time></span><span class="st-cost" data-st-cost></span></div>'
-      + (station.printCounting ? '<div class="st-bill" data-st-bill></div>' : '');
+      + (station.printCounting ? '<div class="st-bill" data-st-bill></div>' + fixHtml(folder, station) : '');
 
     if (station.status === 'stopped') {
       const done = customerDone(station);
@@ -291,6 +300,37 @@
     if (panel) setTimeout(function () { panel.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   });
 
+  const fixTypes = [['bwA4', 'A4 ZW'], ['bwA3', 'A3 ZW'], ['colorA4', 'A4 KL'], ['colorA3', 'A3 KL']];
+
+  // Printjes corrigeren: eigen printjes van het personeel of misdrukken niet meerekenen.
+  function fixHtml(folder, station) {
+    const deduct = (station.prints && station.prints.deduct) || {};
+    return '<button type="button" class="st-fix" data-st-fix="' + folder + '">Printjes corrigeren</button>'
+      + '<div class="st-fixform" data-st-fixform="' + folder + '" hidden><p>Hoeveel printjes niet meerekenen?</p><div class="st-fixgrid">'
+      + fixTypes.map(function (ft) { return '<label>' + ft[1] + '<input type="number" min="0" step="1" inputmode="numeric" name="' + ft[0] + '" value="' + (deduct[ft[0]] || 0) + '"></label>'; }).join('')
+      + '</div><div class="st-fixbtns"><button type="button" class="st-fixcancel" data-st-fixcancel="' + folder + '">Annuleren</button>'
+      + '<button type="button" class="st-fixsave" data-st-fixsave="' + folder + '">Opslaan</button></div></div>';
+  }
+
+  async function saveFix(folder, form) {
+    const body = {};
+    fixTypes.forEach(function (ft) { body[ft[0]] = Math.max(0, Math.floor(Number(form.querySelector('input[name="' + ft[0] + '"]').value) || 0)); });
+    try {
+      const response = await fetch('/backoffice/api/stations/' + encodeURIComponent(folder) + '/print-correction', {
+        method: 'POST', cache: 'no-store', headers: { 'x-access-key': accessKey(), 'content-type': 'application/json' }, body: JSON.stringify(body)
+      });
+      const data = await response.json().catch(function () { return {}; });
+      if (!response.ok) throw new Error(data.error || ('Status ' + response.status));
+      loadError = '';
+      form.hidden = true;
+    } catch (error) {
+      loadError = 'Correctie niet opgeslagen: ' + error.message;
+    }
+    const btn = form.querySelector('[data-st-fixsave]');
+    if (btn) btn.disabled = false;
+    await refresh();
+  }
+
   // Staffel per schijf: '150 à €0,15 + 1 à €0,13', of 'à €0,15' bij één staffel.
   function tierText(l) {
     const parts = l.parts && l.parts.length ? l.parts : [{ count: l.count, unitCents: l.unitCents }];
@@ -309,10 +349,12 @@
     const pr = station.prints || { pages: 0, cents: 0, lines: [] };
     const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' ' + tierText(l) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
     const offline = station.printer && !station.printer.connected ? '<span class="st-prints__off">printer niet verbonden</span>' : '';
+    const ded = pr.deduct || {};
+    const dedText = fixTypes.filter(function (ft) { return ded[ft[0]] > 0; }).map(function (ft) { return ded[ft[0]] + ' ' + ft[1]; }).join(', ');
     return '<div class="st-bill__row"><span>🖥 Computergebruik</span><span>' + euro(timeCents) + '</span></div>'
       + '<p class="st-bill__detail">' + timeDetail + '</p>'
       + '<div class="st-bill__row"><span>🖨 Printen · ' + pr.pages + ' printje' + (pr.pages === 1 ? '' : 's') + offline + '</span><span>' + euro(pr.cents) + '</span></div>'
-      + '<p class="st-bill__detail">' + printDetail + '</p>'
+      + '<p class="st-bill__detail">' + printDetail + (dedText ? '<br><span style="color:#2563eb">Gecorrigeerd: ' + dedText + ' niet gerekend</span>' : '') + '</p>'
       + '<div class="st-bill__total"><span>Totaal' + (ended ? ' te betalen' : '') + '</span><span>' + euro(timeCents + pr.cents) + '</span></div>';
   }
 
@@ -375,6 +417,27 @@
   }
 
   document.addEventListener('click', function (event) {
+    const open = event.target.closest('[data-st-fix]');
+    const cancel = event.target.closest('[data-st-fixcancel]');
+    const save = event.target.closest('[data-st-fixsave]');
+    if (open || cancel || save) {
+      event.preventDefault();
+      const folder = (open || cancel || save).getAttribute(open ? 'data-st-fix' : (cancel ? 'data-st-fixcancel' : 'data-st-fixsave'));
+      const panel = panels.get(folder);
+      const form = panel && panel.el.querySelector('[data-st-fixform]');
+      if (!form) return;
+      if (open) {
+        const deduct = (stations.get(folder) && stations.get(folder).prints && stations.get(folder).prints.deduct) || {};
+        fixTypes.forEach(function (ft) { form.querySelector('input[name="' + ft[0] + '"]').value = deduct[ft[0]] || 0; });
+        form.hidden = !form.hidden;
+      } else if (cancel) {
+        form.hidden = true;
+      } else {
+        save.disabled = true;
+        saveFix(folder, form);
+      }
+      return;
+    }
     const btn = event.target.closest('button[data-st-action]');
     if (!btn) return;
     event.preventDefault();
