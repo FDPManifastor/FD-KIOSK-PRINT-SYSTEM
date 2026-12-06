@@ -12,7 +12,7 @@
     "printCounting": false,
     "officeTools": true,
     "labelTools": true,
-    "analytics": false,
+    "analytics": true,
     "freeSessionCoversPrints": false,
     "printPricing": {
       "bwA4": { "label": "zwart-wit A4", "tiers": [[150, 15], [300, 13], [500, 11], [750, 10], [1000, 9], [null, 7]] },
