@@ -33,7 +33,8 @@
       printing: 'Printen',
       noPrints: 'Nog geen printjes',
       printFree: 'Vrij',
-      short: { bwA4: 'zwart-wit A4', bwA3: 'zwart-wit A3', colorA4: 'kleur A4', colorA3: 'kleur A3' }
+      bw: 'ZW',
+      cl: 'KL'
     },
     en: {
       label: 'Time used',
@@ -60,7 +61,8 @@
       printing: 'Printing',
       noPrints: 'No prints yet',
       printFree: 'Free',
-      short: { bwA4: 'B&W A4', bwA3: 'B&W A3', colorA4: 'colour A4', colorA3: 'colour A3' }
+      bw: 'BW',
+      cl: 'CL'
     }
   };
 
@@ -137,6 +139,14 @@
     '.fdp-bill__head{display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:.95rem}',
     '.fdp-bill__head span:first-child{display:flex;align-items:center;gap:.4rem}',
     '.fdp-bill__line{display:flex;justify-content:space-between;gap:1rem;margin-top:.15rem;font-weight:600;color:rgba(255,255,255,.75)}',
+    '.fdp-bill__chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem;font-size:.78rem;font-weight:600;color:rgba(255,255,255,.75)}',
+    '.fdp-chip{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.18rem .6rem .18rem .3rem;font-weight:800;font-size:.8rem;letter-spacing:.02em;white-space:nowrap}',
+    '.fdp-chip b{font-weight:900}',
+    '.fdp-chip i{display:inline-block;width:1rem;height:1rem;border-radius:999px;flex:none}',
+    '.fdp-chip--bw{background:#fff;color:#111}',
+    '.fdp-chip--bw i{background:linear-gradient(90deg,#111 50%,#fff 50%);border:2px solid #111}',
+    '.fdp-chip--cl{background:linear-gradient(90deg,#22d3ee,#e879f9,#facc15);color:#111}',
+    '.fdp-chip--cl i{background:conic-gradient(#06b6d4,#d946ef,#facc15,#06b6d4);border:2px solid #fff}',
     '.fdp-bill__group.is-bump{animation:fdpPrintBump .6s ease}',
     '.fdp-station-timer__dot{display:inline-block;width:.5rem;height:.5rem;border-radius:999px;background:#34d399;margin-right:.4rem;',
     'animation:fdpTimerPulse 1.6s ease-in-out infinite}',
@@ -186,14 +196,17 @@
   function billHtml(parts) {
     const computerSub = parts.free ? t('freeUse') : t('inclStart').replace('{price}', euro(station.pricing.baseCents));
     const printsFree = parts.prints.pages > 0 && parts.prints.cents === 0;
+    // Per soort een label: aantal, papierformaat en ZW (zwart-wit) of KL (kleur).
     const printSub = (parts.prints.lines || []).map(function (line) {
-      return line.count + ' ' + (t('short')[line.type] || line.label);
-    }).join(' · ') || t('noPrints');
+      const color = line.type.indexOf('color') === 0;
+      const size = /A3$/.test(line.type) ? 'A3' : 'A4';
+      return '<span class="fdp-chip fdp-chip--' + (color ? 'cl' : 'bw') + '"><i></i><b>' + line.count + '×</b> ' + size + ' ' + t(color ? 'cl' : 'bw') + '</span>';
+    }).join('') || t('noPrints');
     return '<div class="fdp-bill">'
       + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>'
       + '<div class="fdp-bill__line"><span>' + computerSub + '</span></div></div>'
       + '<div class="fdp-bill__group" data-part="print-group"><div class="fdp-bill__head"><span>&#128424; ' + t('printing') + '</span><span>' + (printsFree ? t('printFree') : euro(parts.prints.cents)) + '</span></div>'
-      + '<div class="fdp-bill__line"><span>' + printSub + '</span></div></div>'
+      + '<div class="fdp-bill__chips">' + printSub + '</div></div>'
       + '</div>';
   }
 
