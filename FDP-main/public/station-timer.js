@@ -28,14 +28,12 @@
       print1: '1 printje',
       freeScopePrints: 'Computergebruik zonder kosten · printjes worden gerekend',
       computerUse: 'Computergebruik',
-      startFee: 'Opstartkosten (eerste {min} min)',
-      extraTime: 'Extra tijd · {min} min',
+      inclStart: 'Incl. {price} opstartkosten',
       freeUse: 'Vrije sessie',
       printing: 'Printen',
       noPrints: 'Nog geen printjes',
-      each: 'à',
       printFree: 'Vrij',
-      types: { bwA4: 'Zwart-wit A4', bwA3: 'Zwart-wit A3', colorA4: 'Kleur A4', colorA3: 'Kleur A3' }
+      short: { bwA4: 'zwart-wit A4', bwA3: 'zwart-wit A3', colorA4: 'kleur A4', colorA3: 'kleur A3' }
     },
     en: {
       label: 'Time used',
@@ -57,14 +55,12 @@
       print1: '1 print',
       freeScopePrints: 'Computer use free of charge · prints are charged',
       computerUse: 'Computer use',
-      startFee: 'Start-up fee (first {min} min)',
-      extraTime: 'Extra time · {min} min',
+      inclStart: 'Incl. {price} start-up fee',
       freeUse: 'Free session',
       printing: 'Printing',
       noPrints: 'No prints yet',
-      each: '@',
       printFree: 'Free',
-      types: { bwA4: 'Black & white A4', bwA3: 'Black & white A3', colorA4: 'Colour A4', colorA3: 'Colour A3' }
+      short: { bwA4: 'B&W A4', bwA3: 'B&W A3', colorA4: 'colour A4', colorA3: 'colour A3' }
     }
   };
 
@@ -135,13 +131,12 @@
     '.fdp-station-timer__prints.is-bump{animation:fdpPrintBump .6s ease}',
     '@keyframes fdpPrintBump{0%{background:rgba(52,211,153,.6);transform:scale(1.04)}100%{background:rgba(255,255,255,.1);transform:none}}',
     '.fdp-station-timer--bill{min-width:20rem;max-width:24rem}',
-    '.fdp-bill{margin:.75rem 0 0;font-size:.82rem}',
+    '.fdp-bill{margin:.75rem 0 0;font-size:.8rem}',
     '.fdp-bill__group{padding:.45rem .6rem;border-radius:.7rem;background:rgba(255,255,255,.08)}',
     '.fdp-bill__group+.fdp-bill__group{margin-top:.4rem}',
     '.fdp-bill__head{display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:.95rem}',
     '.fdp-bill__head span:first-child{display:flex;align-items:center;gap:.4rem}',
     '.fdp-bill__line{display:flex;justify-content:space-between;gap:1rem;margin-top:.15rem;font-weight:600;color:rgba(255,255,255,.75)}',
-    '.fdp-bill__line--tier{margin-top:0;padding-left:.9rem;font-size:.74rem;color:rgba(255,255,255,.55)}',
     '.fdp-bill__group.is-bump{animation:fdpPrintBump .6s ease}',
     '.fdp-station-timer__dot{display:inline-block;width:.5rem;height:.5rem;border-radius:999px;background:#34d399;margin-right:.4rem;',
     'animation:fdpTimerPulse 1.6s ease-in-out infinite}',
@@ -186,29 +181,19 @@
     return { free, time, prints, total: time.costCents + prints.cents };
   }
 
+  // Kort en duidelijk voor de klant: twee regels met elk één bedrag.
+  // De volledige uitsplitsing (staffels, prijs per printje) staat bij het personeel.
   function billHtml(parts) {
-    const p = station.pricing;
-    const computer = parts.free
-      ? '<div class="fdp-bill__line"><span>' + t('freeUse') + '</span><span>' + euro(0) + '</span></div>'
-      : '<div class="fdp-bill__line"><span>' + t('startFee').replace('{min}', p.baseMinutes) + '</span><span>' + euro(parts.time.baseCents) + '</span></div>'
-        + (parts.time.extraMinutes ? '<div class="fdp-bill__line"><span>' + t('extraTime').replace('{min}', parts.time.extraMinutes) + '</span><span>' + euro(parts.time.extraCents) + '</span></div>' : '');
+    const computerSub = parts.free ? t('freeUse') : t('inclStart').replace('{price}', euro(station.pricing.baseCents));
     const printsFree = parts.prints.pages > 0 && parts.prints.cents === 0;
-    const lines = (parts.prints.lines || []).map(function (line) {
-      const label = t('types')[line.type] || line.label;
-      const parts = line.parts && line.parts.length ? line.parts : [{ count: line.count, unitCents: line.unitCents }];
-      const each = function (x) { return t('each') + ' ' + euro(x.unitCents); };
-      if (parts.length === 1) {
-        return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + ' ' + each(parts[0]) + '</span><span>'
-          + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>';
-      }
-      // Staffel: eerst het totaal van deze soort, daaronder de schijven.
-      return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + '</span><span>' + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>'
-        + parts.map(function (x) { return '<div class="fdp-bill__line fdp-bill__line--tier"><span>' + x.count + ' ' + each(x) + '</span><span>' + euro(x.count * x.unitCents) + '</span></div>'; }).join('');
-    }).join('') || '<div class="fdp-bill__line"><span>' + t('noPrints') + '</span><span></span></div>';
+    const printSub = (parts.prints.lines || []).map(function (line) {
+      return line.count + ' ' + (t('short')[line.type] || line.label);
+    }).join(' · ') || t('noPrints');
     return '<div class="fdp-bill">'
-      + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>' + computer + '</div>'
-      + '<div class="fdp-bill__group" data-part="print-group"><div class="fdp-bill__head"><span>&#128424; ' + t('printing') + ' · '
-      + (parts.prints.pages ? printsText(parts.prints) : '0') + '</span><span>' + euro(parts.prints.cents) + '</span></div>' + lines + '</div>'
+      + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>'
+      + '<div class="fdp-bill__line"><span>' + computerSub + '</span></div></div>'
+      + '<div class="fdp-bill__group" data-part="print-group"><div class="fdp-bill__head"><span>&#128424; ' + t('printing') + '</span><span>' + (printsFree ? t('printFree') : euro(parts.prints.cents)) + '</span></div>'
+      + '<div class="fdp-bill__line"><span>' + printSub + '</span></div></div>'
       + '</div>';
   }
 
