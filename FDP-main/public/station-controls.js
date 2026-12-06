@@ -291,6 +291,13 @@
     if (panel) setTimeout(function () { panel.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   });
 
+  // Staffel per schijf: '150 à €0,15 + 1 à €0,13', of 'à €0,15' bij één staffel.
+  function tierText(l) {
+    const parts = l.parts && l.parts.length ? l.parts : [{ count: l.count, unitCents: l.unitCents }];
+    if (parts.length === 1) return 'à ' + euro(parts[0].unitCents);
+    return '(' + parts.map(function (x) { return x.count + ' à ' + euro(x.unitCents); }).join(' + ') + ')';
+  }
+
   // Computergebruik en printen apart, met het totaal om over te nemen in de kassa.
   function billHtml(station, elapsed) {
     const p = station.pricing;
@@ -300,7 +307,7 @@
     const extraMin = p.stepCents ? Math.round(extraCents / p.stepCents) * p.stepMinutes : 0;
     const timeDetail = station.free ? 'Vrije sessie' : 'Opstart ' + euro(p.baseCents) + ' (eerste ' + p.baseMinutes + ' min)' + (extraCents ? ' + ' + extraMin + ' min ' + euro(extraCents) : '');
     const pr = station.prints || { pages: 0, cents: 0, lines: [] };
-    const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' à ' + euro(l.unitCents) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
+    const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' ' + tierText(l) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
     const offline = station.printer && !station.printer.connected ? '<span class="st-prints__off">printer niet verbonden</span>' : '';
     return '<div class="st-bill__row"><span>🖥 Computergebruik</span><span>' + euro(timeCents) + '</span></div>'
       + '<p class="st-bill__detail">' + timeDetail + '</p>'

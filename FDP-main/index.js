@@ -1225,20 +1225,38 @@ function printPricingFor(folder) {
   return (settings && settings.printPricing) || stationConfig.defaults.printPricing || {};
 }
 
-// Staffelprijs: de prijs per pagina hangt af van het aantal van die soort.
-function printUnitCents(tiers, count) {
+// Staffelprijs per schijf: elke staffel geldt alleen voor de printjes binnen die staffel.
+// Voorbeeld zwart-wit A4 [[150, 15], [300, 13], ...]: printje 1 t/m 150 kost 15 cent,
+// printje 151 t/m 300 kost 13 cent. 151 printjes = 150 x 15 + 1 x 13 = 2263 cent.
+function printTierParts(tiers, count) {
+  const parts = [];
+  let done = 0;
   for (const [upTo, cents] of tiers || []) {
-    if (upTo === null || count <= upTo) return cents;
+    if (done >= count) break;
+    const end = upTo === null ? count : Math.min(count, upTo);
+    if (end > done) {
+      parts.push({ count: end - done, unitCents: cents, cents: (end - done) * cents });
+      done = end;
+    }
   }
-  return 0;
+  return parts;
 }
 
 function calculatePrints(folder, counts) {
   const pricing = printPricingFor(folder);
   const lines = printTypes.map((type) => {
     const count = counts[type] || 0;
-    const unitCents = printUnitCents(pricing[type] && pricing[type].tiers, count);
-    return { type, label: (pricing[type] && pricing[type].label) || type, count, unitCents, cents: count * unitCents };
+    const tiers = pricing[type] && pricing[type].tiers;
+    const parts = printTierParts(tiers, count);
+    const firstTier = tiers && tiers[0] ? tiers[0][1] : 0;
+    return {
+      type,
+      label: (pricing[type] && pricing[type].label) || type,
+      count,
+      unitCents: parts.length ? parts[0].unitCents : firstTier, // prijs van de eerste staffel
+      parts,
+      cents: parts.reduce((sum, part) => sum + part.cents, 0)
+    };
   });
   return {
     counts,

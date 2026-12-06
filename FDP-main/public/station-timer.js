@@ -141,6 +141,7 @@
     '.fdp-bill__head{display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:.95rem}',
     '.fdp-bill__head span:first-child{display:flex;align-items:center;gap:.4rem}',
     '.fdp-bill__line{display:flex;justify-content:space-between;gap:1rem;margin-top:.15rem;font-weight:600;color:rgba(255,255,255,.75)}',
+    '.fdp-bill__line--tier{margin-top:0;padding-left:.9rem;font-size:.74rem;color:rgba(255,255,255,.55)}',
     '.fdp-bill__group.is-bump{animation:fdpPrintBump .6s ease}',
     '.fdp-station-timer__dot{display:inline-block;width:.5rem;height:.5rem;border-radius:999px;background:#34d399;margin-right:.4rem;',
     'animation:fdpTimerPulse 1.6s ease-in-out infinite}',
@@ -194,8 +195,15 @@
     const printsFree = parts.prints.pages > 0 && parts.prints.cents === 0;
     const lines = (parts.prints.lines || []).map(function (line) {
       const label = t('types')[line.type] || line.label;
-      return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + ' ' + t('each') + ' ' + euro(line.unitCents) + '</span><span>'
-        + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>';
+      const parts = line.parts && line.parts.length ? line.parts : [{ count: line.count, unitCents: line.unitCents }];
+      const each = function (x) { return t('each') + ' ' + euro(x.unitCents); };
+      if (parts.length === 1) {
+        return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + ' ' + each(parts[0]) + '</span><span>'
+          + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>';
+      }
+      // Staffel: eerst het totaal van deze soort, daaronder de schijven.
+      return '<div class="fdp-bill__line"><span>' + line.count + '× ' + label + '</span><span>' + (printsFree ? t('printFree') : euro(line.cents)) + '</span></div>'
+        + parts.map(function (x) { return '<div class="fdp-bill__line fdp-bill__line--tier"><span>' + x.count + ' ' + each(x) + '</span><span>' + euro(x.count * x.unitCents) + '</span></div>'; }).join('');
     }).join('') || '<div class="fdp-bill__line"><span>' + t('noPrints') + '</span><span></span></div>';
     return '<div class="fdp-bill">'
       + '<div class="fdp-bill__group"><div class="fdp-bill__head"><span>&#128421; ' + t('computerUse') + '</span><span>' + euro(parts.time.costCents) + '</span></div>' + computer + '</div>'
