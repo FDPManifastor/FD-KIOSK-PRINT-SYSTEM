@@ -74,6 +74,14 @@
     const text = en
       ? { title: 'Check your print', sub: 'This is what will be printed. Is it correct? Press Print.', print: 'Print', cancel: 'Cancel' }
       : { title: 'Controleer je print', sub: 'Zo wordt je bestand geprint. Klopt het? Druk dan op Printen.', print: 'Printen', cancel: 'Annuleren' };
+    Object.assign(text, en
+      ? { size: 'Size', original: 'Original', fit: 'Fit to ', busy: 'Adjusting…', failed: 'Could not adjust the size. The original is shown.' }
+      : { size: 'Formaat', original: 'Origineel', fit: 'Passend op ', busy: 'Bezig met aanpassen…', failed: 'Aanpassen lukte niet. Je ziet het origineel.' });
+
+    // "Passend op A4/A3": alleen voor PDF's en op stations met "printFit".
+    const timerApi = window.FDPStationTimer;
+    const stationInfo = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    const fitPapers = !source.html && stationInfo && Array.isArray(stationInfo.printFit) ? stationInfo.printFit : [];
 
     const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
@@ -92,7 +100,12 @@
         + '#fdp-print-confirm .fdp-pc__btn{min-height:64px;min-width:200px;border:0;border-radius:999px;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 32px}'
         + '#fdp-print-confirm .fdp-pc__cancel{background:#e4e4e7;color:#18181b}'
         + '#fdp-print-confirm .fdp-pc__print{background:#059669;color:#fff}'
-        + '#fdp-print-confirm .fdp-pc__print:disabled{opacity:.5;cursor:wait}';
+        + '#fdp-print-confirm .fdp-pc__print:disabled{opacity:.5;cursor:wait}'
+        + '#fdp-print-confirm .fdp-pc__opts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0 24px 12px}'
+        + '#fdp-print-confirm .fdp-pc__label{font-size:1.05rem;font-weight:800;color:#18181b;margin-right:4px}'
+        + '#fdp-print-confirm .fdp-pc__chip{min-height:56px;padding:0 24px;border-radius:999px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.1rem;font-weight:700;cursor:pointer}'
+        + '#fdp-print-confirm .fdp-pc__chip[aria-pressed="true"]{background:#18181b;border-color:#18181b;color:#fff}'
+        + '#fdp-print-confirm .fdp-pc__note{font-size:1rem;font-weight:600;color:#52525b}';
       document.head.appendChild(style);
     }
 
@@ -102,6 +115,12 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.innerHTML = '<div class="fdp-pc__card">'
       + '<div class="fdp-pc__head"><h2 class="fdp-pc__title"></h2><p class="fdp-pc__sub"></p></div>'
+      + (fitPapers.length
+        ? '<div class="fdp-pc__opts"><span class="fdp-pc__label"></span>'
+          + '<button type="button" class="fdp-pc__chip" data-fit="" aria-pressed="true"></button>'
+          + fitPapers.map(function (paper) { return '<button type="button" class="fdp-pc__chip" data-fit="' + paper + '" aria-pressed="false"></button>'; }).join('')
+          + '<span class="fdp-pc__note" aria-live="polite"></span></div>'
+        : '')
       + '<iframe class="fdp-pc__frame" title="print"></iframe>'
       + '<div class="fdp-pc__bar">'
       + '<button type="button" class="fdp-pc__btn fdp-pc__cancel" data-pc="cancel"></button>'
@@ -115,9 +134,66 @@
     const frame = overlay.querySelector('iframe');
 
     let finished = false;
+    const fitUrls = {}; // per papiermaat de aangepaste PDF (blob:-url)
+    let fitRequest = 0;
     function close() {
       if (overlay.isConnected) overlay.remove();
       if (source.revoke && source.url) setTimeout(function () { URL.revokeObjectURL(source.url); }, 60000);
+      Object.keys(fitUrls).forEach(function (paper) {
+        const url = fitUrls[paper];
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      });
+    }
+
+    function showUrl(url) {
+      printButton.disabled = true;
+      // Werkbalk van de PDF-viewer verbergen en de hele pagina tonen.
+      frame.src = url + (url.indexOf('#') === -1 ? '#toolbar=0&navpanes=0&view=Fit' : '');
+    }
+
+    const note = overlay.querySelector('.fdp-pc__note');
+    function markChoice(paper) {
+      overlay.querySelectorAll('[data-fit]').forEach(function (chip) {
+        chip.setAttribute('aria-pressed', chip.getAttribute('data-fit') === paper ? 'true' : 'false');
+      });
+    }
+
+    async function chooseFit(paper) {
+      const request = ++fitRequest;
+      markChoice(paper);
+      note.textContent = '';
+      if (!paper) return showUrl(source.url);
+      if (fitUrls[paper]) return showUrl(fitUrls[paper]);
+      printButton.disabled = true;
+      note.textContent = text.busy;
+      try {
+        const original = await (await fetch(source.url)).blob();
+        const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?paper=' + paper, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/pdf' },
+          body: original
+        });
+        if (!response.ok) throw new Error('Status ' + response.status);
+        const fitted = await response.blob();
+        fitUrls[paper] = URL.createObjectURL(new Blob([fitted], { type: 'application/pdf' }));
+        if (request !== fitRequest || finished) return;
+        note.textContent = '';
+        showUrl(fitUrls[paper]);
+      } catch (error) {
+        console.error('Fit error:', error);
+        if (request !== fitRequest || finished) return;
+        markChoice('');
+        note.textContent = text.failed;
+        showUrl(source.url);
+      }
+    }
+
+    if (fitPapers.length) {
+      overlay.querySelector('.fdp-pc__label').textContent = text.size;
+      overlay.querySelectorAll('[data-fit]').forEach(function (chip) {
+        const paper = chip.getAttribute('data-fit');
+        chip.textContent = paper ? text.fit + paper.toUpperCase() : text.original;
+      });
     }
 
     return new Promise(function (resolve) {
@@ -128,6 +204,11 @@
 
       overlay.addEventListener('click', function (event) {
         const action = event.target && event.target.getAttribute && event.target.getAttribute('data-pc');
+        const fitChip = event.target && event.target.closest ? event.target.closest('[data-fit]') : null;
+        if (fitChip && !finished) {
+          chooseFit(fitChip.getAttribute('data-fit'));
+          return;
+        }
         if (!action || finished) return;
         if (action === 'cancel') {
           finished = true;
@@ -156,8 +237,7 @@
       if (source.html) {
         frame.srcdoc = source.html;
       } else {
-        // Werkbalk van de PDF-viewer verbergen: de klant gebruikt onze knoppen.
-        frame.src = source.url + (source.url.indexOf('#') === -1 ? '#toolbar=0&navpanes=0' : '');
+        showUrl(source.url);
       }
       document.body.appendChild(overlay);
     });
