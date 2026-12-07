@@ -92,6 +92,8 @@
     const timerApi = window.FDPStationTimer;
     const stationInfo = timerApi && timerApi.getStation ? timerApi.getStation() : null;
     const fitPapers = !source.html && stationInfo && Array.isArray(stationInfo.printFit) ? stationInfo.printFit : [];
+    // Aantal exemplaren: stations met "printCopies".
+    const copiesOn = fitPapers.length > 0 && !!stationInfo.printCopies;
 
     const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
@@ -133,10 +135,12 @@
         ? '<div class="fdp-pc__opts"><span class="fdp-pc__label"></span>'
           + '<button type="button" class="fdp-pc__chip" data-fit="" aria-pressed="true"></button>'
           + fitPapers.map(function (paper) { return '<button type="button" class="fdp-pc__chip" data-fit="' + paper + '" aria-pressed="false"></button>'; }).join('')
-          + '<span class="fdp-pc__gap"></span><span class="fdp-pc__label" data-copies-label></span>'
-          + '<button type="button" class="fdp-pc__step" data-copies="-1">&minus;</button>'
-          + '<span class="fdp-pc__count" aria-live="polite">1</span>'
-          + '<button type="button" class="fdp-pc__step" data-copies="1">+</button>'
+          + (copiesOn
+            ? '<span class="fdp-pc__gap"></span><span class="fdp-pc__label" data-copies-label></span>'
+              + '<button type="button" class="fdp-pc__step" data-copies="-1">&minus;</button>'
+              + '<span class="fdp-pc__count" aria-live="polite">1</span>'
+              + '<button type="button" class="fdp-pc__step" data-copies="1">+</button>'
+            : '')
           + '<span class="fdp-pc__note" aria-live="polite"></span></div>'
         : '')
       + '<iframe class="fdp-pc__frame" title="print"></iframe>'
@@ -248,9 +252,11 @@
         const paper = chip.getAttribute('data-fit');
         chip.textContent = paper ? text.fit + paper.toUpperCase() : text.original;
       });
-      overlay.querySelector('[data-copies-label]').textContent = text.copies;
-      overlay.querySelector('[data-copies="-1"]').setAttribute('aria-label', text.fewer);
-      overlay.querySelector('[data-copies="1"]').setAttribute('aria-label', text.more);
+      if (copiesOn) {
+        overlay.querySelector('[data-copies-label]').textContent = text.copies;
+        overlay.querySelector('[data-copies="-1"]').setAttribute('aria-label', text.fewer);
+        overlay.querySelector('[data-copies="1"]').setAttribute('aria-label', text.more);
+      }
       showChoice();
     }
 
