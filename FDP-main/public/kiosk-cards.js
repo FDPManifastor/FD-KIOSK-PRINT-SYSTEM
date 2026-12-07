@@ -272,7 +272,7 @@
   function printFile(name) {
     if (kindOf(name) === 'pdf' && labelsOn() && isSmallLabel(name)) return openFormat(name, true);
     if (typeof window.startPrintFlow === 'function') {
-      Promise.resolve(window.startPrintFlow(encodeURIComponent(name))).then(showSent, function () {});
+      Promise.resolve(window.startPrintFlow(encodeURIComponent(name))).catch(function () {});
     }
   }
 
@@ -485,7 +485,8 @@
     };
   }
   const previewPrint = document.getElementById('preview-print-btn');
-  if (previewPrint) previewPrint.addEventListener('click', function () { if (!previewPrint.disabled) setTimeout(showSent, 800); });
+  // "Verzonden" verschijnt pas als de klant in het bevestigingsscherm op Printen drukt.
+  window.addEventListener('fdp:printed', showSent);
 
   // ------------------------------------------------------------------ werkbalk
   const printAll = document.getElementById('print-all-files');
@@ -503,7 +504,6 @@
       if (labelsOn() && pdfNames().length >= 2) entries.push({ icon: icon.grid, label: t('combine'), run: function () { openCombine(); } });
       openMenu(toolbarMore, entries);
     });
-    printAll.addEventListener('click', function () { setTimeout(showSent, 800); });
   }
 
   // ------------------------------------------------------------------ stappen
@@ -741,7 +741,6 @@
       window.__fdpLastSheet = { query: query, size: blob.size }; // voor tests
       closeDialog();
       openPdfAndPrint(blob);
-      showSent();
     } catch (error) {
       if (!state) return;
       state.busy = false;

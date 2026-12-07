@@ -8,55 +8,104 @@
   // Printen zonder nieuw venster.
   // Chrome draait op de kiosk in kioskmodus: een nieuw venster (window.open) wordt
   // dan schermvullend zonder knoppen en de klant kan niet meer terug naar de kiosk.
-  // Daarom laden we wat geprint moet worden in een onzichtbaar iframe op dezelfde
-  // pagina en printen we dat. De klant blijft altijd op de kioskpagina.
+  // Daarom tonen we wat geprint wordt in een bevestigingsscherm op dezelfde pagina
+  // (groot voorbeeld + Printen/Annuleren). Pas na "Printen" gaat de opdracht naar
+  // de printer. De klant blijft altijd op de kioskpagina.
   //   source.url    -> een PDF/afbeelding (blob:-url of url van deze site)
   //   source.html   -> een complete HTML-pagina (opmaakvel, tekstbestand)
   //   source.revoke -> true als de blob:-url na afloop vrijgegeven mag worden
   function printInFrame(source) {
-    const previous = document.getElementById('fdp-print-frame');
+    const en = typeof currentLanguage !== 'undefined' && currentLanguage === 'en';
+    const text = en
+      ? { title: 'Check your print', sub: 'This is what will be printed. Is it correct? Press Print.', print: 'Print', cancel: 'Cancel' }
+      : { title: 'Controleer je print', sub: 'Zo wordt je bestand geprint. Klopt het? Druk dan op Printen.', print: 'Printen', cancel: 'Annuleren' };
+
+    const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
 
-    const frame = document.createElement('iframe');
-    frame.id = 'fdp-print-frame';
-    frame.title = 'print';
-    frame.tabIndex = -1;
-    frame.setAttribute('aria-hidden', 'true');
-    // Buiten beeld maar met normale afmetingen: de PDF-viewer van Chrome print
-    // niets als het iframe 0 groot of display:none is.
-    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0;opacity:0;pointer-events:none;';
-
-    let printed = false;
-    frame.addEventListener('load', function () {
-      if (printed) return;
-      printed = true;
-      // PDF-viewer heeft even nodig om de pagina's op te bouwen.
-      setTimeout(function () {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-          window.dispatchEvent(new CustomEvent('fdp:printed'));
-        } catch (error) {
-          console.error('Print error:', error);
-        }
-        // Focus terug naar de kiosk.
-        try { window.focus(); } catch (error) { /* negeer */ }
-      }, source.html ? 250 : 800);
-    });
-
-    if (source.html) {
-      frame.srcdoc = source.html;
-    } else {
-      frame.src = source.url;
+    if (!document.getElementById('fdp-print-confirm-style')) {
+      const style = document.createElement('style');
+      style.id = 'fdp-print-confirm-style';
+      style.textContent = ''
+        + '#fdp-print-confirm{position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:2vh 2vw;font-family:inherit}'
+        + '#fdp-print-confirm .fdp-pc__card{background:#fff;border-radius:20px;width:min(1100px,96vw);height:min(94vh,1400px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}'
+        + '#fdp-print-confirm .fdp-pc__head{padding:18px 24px 10px}'
+        + '#fdp-print-confirm .fdp-pc__title{margin:0;font-size:1.6rem;font-weight:800;color:#18181b}'
+        + '#fdp-print-confirm .fdp-pc__sub{margin:4px 0 0;font-size:1.05rem;color:#52525b}'
+        + '#fdp-print-confirm .fdp-pc__frame{flex:1;margin:0 24px;border:1px solid #e4e4e7;border-radius:12px;background:#f4f4f5;width:auto;min-height:0}'
+        + '#fdp-print-confirm .fdp-pc__bar{display:flex;gap:16px;justify-content:flex-end;padding:16px 24px 20px}'
+        + '#fdp-print-confirm .fdp-pc__btn{min-height:64px;min-width:200px;border:0;border-radius:999px;font-size:1.25rem;font-weight:800;cursor:pointer;padding:0 32px}'
+        + '#fdp-print-confirm .fdp-pc__cancel{background:#e4e4e7;color:#18181b}'
+        + '#fdp-print-confirm .fdp-pc__print{background:#059669;color:#fff}'
+        + '#fdp-print-confirm .fdp-pc__print:disabled{opacity:.5;cursor:wait}';
+      document.head.appendChild(style);
     }
-    document.body.appendChild(frame);
 
-    // Opruimen na 2 minuten (of eerder, bij de volgende printopdracht).
-    setTimeout(function () {
-      if (frame.isConnected) frame.remove();
-      if (source.revoke && source.url) URL.revokeObjectURL(source.url);
-    }, 120000);
-    return true;
+    const overlay = document.createElement('div');
+    overlay.id = 'fdp-print-confirm';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = '<div class="fdp-pc__card">'
+      + '<div class="fdp-pc__head"><h2 class="fdp-pc__title"></h2><p class="fdp-pc__sub"></p></div>'
+      + '<iframe class="fdp-pc__frame" title="print"></iframe>'
+      + '<div class="fdp-pc__bar">'
+      + '<button type="button" class="fdp-pc__btn fdp-pc__cancel" data-pc="cancel"></button>'
+      + '<button type="button" class="fdp-pc__btn fdp-pc__print" data-pc="print" disabled></button>'
+      + '</div></div>';
+    overlay.querySelector('.fdp-pc__title').textContent = text.title;
+    overlay.querySelector('.fdp-pc__sub').textContent = text.sub;
+    overlay.querySelector('[data-pc="cancel"]').textContent = text.cancel;
+    const printButton = overlay.querySelector('[data-pc="print"]');
+    printButton.textContent = text.print;
+    const frame = overlay.querySelector('iframe');
+
+    let finished = false;
+    function close() {
+      if (overlay.isConnected) overlay.remove();
+      if (source.revoke && source.url) setTimeout(function () { URL.revokeObjectURL(source.url); }, 60000);
+    }
+
+    return new Promise(function (resolve) {
+      frame.addEventListener('load', function () {
+        // PDF-viewer heeft even nodig om de pagina's op te bouwen.
+        setTimeout(function () { printButton.disabled = false; }, source.html ? 150 : 600);
+      });
+
+      overlay.addEventListener('click', function (event) {
+        const action = event.target && event.target.getAttribute && event.target.getAttribute('data-pc');
+        if (!action || finished) return;
+        if (action === 'cancel') {
+          finished = true;
+          close();
+          resolve(false);
+          return;
+        }
+        if (action === 'print' && !printButton.disabled) {
+          finished = true;
+          printButton.disabled = true;
+          try {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+            window.dispatchEvent(new CustomEvent('fdp:printed'));
+          } catch (error) {
+            console.error('Print error:', error);
+          }
+          setTimeout(function () {
+            close();
+            try { window.focus(); } catch (error) { /* negeer */ }
+            resolve(true);
+          }, 1500);
+        }
+      });
+
+      if (source.html) {
+        frame.srcdoc = source.html;
+      } else {
+        // Werkbalk van de PDF-viewer verbergen: de klant gebruikt onze knoppen.
+        frame.src = source.url + (source.url.indexOf('#') === -1 ? '#toolbar=0&navpanes=0' : '');
+      }
+      document.body.appendChild(overlay);
+    });
   }
   window.fdpPrintInFrame = printInFrame;
 
@@ -1218,10 +1267,7 @@
 
     const impositionLayout = resolveImpositionSettings(encodedFileName);
     if (impositionLayout) {
-      const usedLayoutPrinter = printImpositionLayout(impositionLayout);
-      if (usedLayoutPrinter) {
-        return;
-      }
+      return printImpositionLayout(impositionLayout);
     }
 
     const fileName = decodeURIComponent(encodedFileName);
@@ -1234,8 +1280,7 @@
         : buildAssetUrl('preview', encodedFileName);
       // currentPreviewPdfObjectUrl wordt nog door de voorbeeldweergave gebruikt,
       // dus die niet vrijgeven.
-      printInFrame({ url: printableUrl });
-      return;
+      return printInFrame({ url: printableUrl });
     }
 
     if (extension === 'txt') {
@@ -1243,7 +1288,7 @@
         const response = await fetch(buildAssetUrl('textPreview', encodedFileName));
         if (!response.ok) throw new Error('Status ' + response.status);
         const text = await response.text();
-        printInFrame({ html: '<!doctype html><html><head><title>' + escapeHtml(fileName) + '</title><style>@page { margin: 0; } * { margin: 0; padding: 0; } body { margin: 0; padding: 1cm; font-family: monospace; white-space: pre-wrap; word-break: break-word; } @media print { * { margin: 0 !important; padding: 0 !important; } body { margin: 0 !important; padding: 1cm !important; } }</style></head><body><pre>' + escapeHtml(text) + '</pre></body></html>' });
+        return printInFrame({ html: '<!doctype html><html><head><title>' + escapeHtml(fileName) + '</title><style>@page { margin: 0; } * { margin: 0; padding: 0; } body { margin: 0; padding: 1cm; font-family: monospace; white-space: pre-wrap; word-break: break-word; } @media print { * { margin: 0 !important; padding: 0 !important; } body { margin: 0 !important; padding: 1cm !important; } }</style></head><body><pre>' + escapeHtml(text) + '</pre></body></html>' });
       } catch (error) {
         console.error('Print text error:', error);
       }
@@ -1252,7 +1297,7 @@
 
   async function startPrintFlow(encodedFileName) {
     await showPreview(encodedFileName);
-    await printPreview(encodedFileName);
+    return printPreview(encodedFileName);
   }
 
   async function openLayoutEditor(encodedFileName) {
