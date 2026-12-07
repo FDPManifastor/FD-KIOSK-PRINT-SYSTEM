@@ -85,13 +85,15 @@
       ? { title: 'Check your print', sub: 'This is what will be printed. Is it correct? Press Print.', print: 'Print', cancel: 'Cancel' }
       : { title: 'Controleer je print', sub: 'Zo wordt je bestand geprint. Klopt het? Druk dan op Printen.', print: 'Printen', cancel: 'Annuleren' };
     Object.assign(text, en
-      ? { size: 'Size', original: 'Original', fit: 'Fit to ', busy: 'Adjusting…', failed: 'Could not adjust the size. The original is shown.' }
-      : { size: 'Formaat', original: 'Origineel', fit: 'Passend op ', busy: 'Bezig met aanpassen…', failed: 'Aanpassen lukte niet. Je ziet het origineel.' });
+      ? { size: 'Size', original: 'Original', fit: 'Fit to ', busy: 'Adjusting…', failed: 'Could not adjust. The original is shown, 1 copy.', copies: 'Copies', fewer: 'Fewer', more: 'More' }
+      : { size: 'Formaat', original: 'Origineel', fit: 'Passend op ', busy: 'Bezig met aanpassen…', failed: 'Aanpassen lukte niet. Je ziet het origineel, 1 exemplaar.', copies: 'Aantal', fewer: 'Minder', more: 'Meer' });
 
     // "Passend op A4/A3": alleen voor PDF's en op stations met "printFit".
     const timerApi = window.FDPStationTimer;
     const stationInfo = timerApi && timerApi.getStation ? timerApi.getStation() : null;
     const fitPapers = !source.html && stationInfo && Array.isArray(stationInfo.printFit) ? stationInfo.printFit : [];
+    // Aantal exemplaren: stations met "printCopies".
+    const copiesOn = fitPapers.length > 0 && !!stationInfo.printCopies;
 
     const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
@@ -115,7 +117,11 @@
         + '#fdp-print-confirm .fdp-pc__label{font-size:1.05rem;font-weight:800;color:#18181b;margin-right:4px}'
         + '#fdp-print-confirm .fdp-pc__chip{min-height:56px;padding:0 24px;border-radius:999px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.1rem;font-weight:700;cursor:pointer}'
         + '#fdp-print-confirm .fdp-pc__chip[aria-pressed="true"]{background:#18181b;border-color:#18181b;color:#fff}'
-        + '#fdp-print-confirm .fdp-pc__note{font-size:1rem;font-weight:600;color:#52525b}';
+        + '#fdp-print-confirm .fdp-pc__note{font-size:1rem;font-weight:600;color:#52525b}'
+        + '#fdp-print-confirm .fdp-pc__gap{width:18px}'
+        + '#fdp-print-confirm .fdp-pc__step{width:56px;height:56px;border-radius:999px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.7rem;font-weight:800;line-height:1;cursor:pointer}'
+        + '#fdp-print-confirm .fdp-pc__step:disabled{opacity:.35}'
+        + '#fdp-print-confirm .fdp-pc__count{min-width:56px;text-align:center;font-size:1.6rem;font-weight:800;color:#18181b}';
       document.head.appendChild(style);
     }
 
@@ -129,6 +135,12 @@
         ? '<div class="fdp-pc__opts"><span class="fdp-pc__label"></span>'
           + '<button type="button" class="fdp-pc__chip" data-fit="" aria-pressed="true"></button>'
           + fitPapers.map(function (paper) { return '<button type="button" class="fdp-pc__chip" data-fit="' + paper + '" aria-pressed="false"></button>'; }).join('')
+          + (copiesOn
+            ? '<span class="fdp-pc__gap"></span><span class="fdp-pc__label" data-copies-label></span>'
+              + '<button type="button" class="fdp-pc__step" data-copies="-1">&minus;</button>'
+              + '<span class="fdp-pc__count" aria-live="polite">1</span>'
+              + '<button type="button" class="fdp-pc__step" data-copies="1">+</button>'
+            : '')
           + '<span class="fdp-pc__note" aria-live="polite"></span></div>'
         : '')
       + '<iframe class="fdp-pc__frame" title="print"></iframe>'
@@ -147,6 +159,7 @@
     const fitUrls = {}; // per papiermaat de aangepaste PDF (blob:-url)
     let fitRequest = 0;
     function close() {
+      clearTimeout(fitTimer);
       if (overlay.isConnected) overlay.remove();
       if (source.revoke && source.url) setTimeout(function () { URL.revokeObjectURL(source.url); }, 60000);
       Object.keys(fitUrls).forEach(function (paper) {
@@ -168,34 +181,69 @@
       });
     }
 
-    async function chooseFit(paper) {
+    const maxCopies = 99;
+    let chosenPaper = '';
+    let chosenCopies = 1;
+    let fitTimer = null;
+    function showChoice() {
+      markChoice(chosenPaper);
+      const count = overlay.querySelector('.fdp-pc__count');
+      if (count) count.textContent = String(chosenCopies);
+      const minus = overlay.querySelector('[data-copies="-1"]');
+      const plus = overlay.querySelector('[data-copies="1"]');
+      if (minus) minus.disabled = chosenCopies <= 1;
+      if (plus) plus.disabled = chosenCopies >= maxCopies;
+    }
+
+    // Formaat en aantal zitten in de PDF zelf: wat de klant ziet is wat er uit de printer komt.
+    async function applyChoice() {
+      if (finished) return;
       const request = ++fitRequest;
-      markChoice(paper);
+      const paper = chosenPaper;
+      const copies = chosenCopies;
       note.textContent = '';
-      if (!paper) return showUrl(source.url);
-      if (fitUrls[paper]) return showUrl(fitUrls[paper]);
+      if (!paper && copies === 1) return showUrl(source.url);
+      const key = (paper || 'original') + ':' + copies;
+      if (fitUrls[key]) return showUrl(fitUrls[key]);
       printButton.disabled = true;
       note.textContent = text.busy;
       try {
         const original = await (await fetch(source.url)).blob();
-        const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?paper=' + paper, {
+        const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?paper=' + (paper || 'original') + '&copies=' + copies, {
           method: 'POST',
           headers: { 'Content-Type': 'application/pdf' },
           body: original
         });
         if (!response.ok) throw new Error('Status ' + response.status);
         const fitted = await response.blob();
-        fitUrls[paper] = URL.createObjectURL(new Blob([fitted], { type: 'application/pdf' }));
+        fitUrls[key] = URL.createObjectURL(new Blob([fitted], { type: 'application/pdf' }));
         if (request !== fitRequest || finished) return;
         note.textContent = '';
-        showUrl(fitUrls[paper]);
+        showUrl(fitUrls[key]);
       } catch (error) {
         console.error('Fit error:', error);
         if (request !== fitRequest || finished) return;
-        markChoice('');
+        chosenPaper = '';
+        chosenCopies = 1;
+        showChoice();
         note.textContent = text.failed;
         showUrl(source.url);
       }
+    }
+
+    function chooseFit(paper) {
+      chosenPaper = paper;
+      showChoice();
+      applyChoice();
+    }
+
+    function stepCopies(delta) {
+      chosenCopies = Math.min(maxCopies, Math.max(1, chosenCopies + delta));
+      showChoice();
+      // Even wachten: de klant tikt vaak een paar keer achter elkaar op + of -.
+      printButton.disabled = true;
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(applyChoice, 450);
     }
 
     if (fitPapers.length) {
@@ -204,6 +252,12 @@
         const paper = chip.getAttribute('data-fit');
         chip.textContent = paper ? text.fit + paper.toUpperCase() : text.original;
       });
+      if (copiesOn) {
+        overlay.querySelector('[data-copies-label]').textContent = text.copies;
+        overlay.querySelector('[data-copies="-1"]').setAttribute('aria-label', text.fewer);
+        overlay.querySelector('[data-copies="1"]').setAttribute('aria-label', text.more);
+      }
+      showChoice();
     }
 
     return new Promise(function (resolve) {
@@ -217,6 +271,11 @@
         const fitChip = event.target && event.target.closest ? event.target.closest('[data-fit]') : null;
         if (fitChip && !finished) {
           chooseFit(fitChip.getAttribute('data-fit'));
+          return;
+        }
+        const stepButton = event.target && event.target.closest ? event.target.closest('[data-copies]') : null;
+        if (stepButton && !finished) {
+          if (!stepButton.disabled) stepCopies(Number(stepButton.getAttribute('data-copies')));
           return;
         }
         if (!action || finished) return;
