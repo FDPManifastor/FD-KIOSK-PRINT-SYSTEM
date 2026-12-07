@@ -277,13 +277,14 @@
   }
 
   function openPdfAndPrint(blob) {
+    // Geen nieuw venster: in Chrome-kioskmodus kan de klant daar niet meer uit.
+    // fdpPrintInFrame (files-page.js) print via een onzichtbaar iframe.
     const url = URL.createObjectURL(blob);
-    const win = window.open(url, '_blank');
-    if (win) {
-      win.focus();
-      setTimeout(function () { try { win.print(); } catch (error) { /* negeer */ } }, 600);
+    if (typeof window.fdpPrintInFrame === 'function') {
+      window.fdpPrintInFrame({ url: url, revoke: true });
+    } else {
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
     }
-    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
   }
 
   // ------------------------------------------------------------------ kaartjes

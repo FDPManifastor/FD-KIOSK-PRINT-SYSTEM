@@ -5,6 +5,61 @@
     throw new Error('FDP files page config is missing.');
   }
 
+  // Printen zonder nieuw venster.
+  // Chrome draait op de kiosk in kioskmodus: een nieuw venster (window.open) wordt
+  // dan schermvullend zonder knoppen en de klant kan niet meer terug naar de kiosk.
+  // Daarom laden we wat geprint moet worden in een onzichtbaar iframe op dezelfde
+  // pagina en printen we dat. De klant blijft altijd op de kioskpagina.
+  //   source.url    -> een PDF/afbeelding (blob:-url of url van deze site)
+  //   source.html   -> een complete HTML-pagina (opmaakvel, tekstbestand)
+  //   source.revoke -> true als de blob:-url na afloop vrijgegeven mag worden
+  function printInFrame(source) {
+    const previous = document.getElementById('fdp-print-frame');
+    if (previous) previous.remove();
+
+    const frame = document.createElement('iframe');
+    frame.id = 'fdp-print-frame';
+    frame.title = 'print';
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    // Buiten beeld maar met normale afmetingen: de PDF-viewer van Chrome print
+    // niets als het iframe 0 groot of display:none is.
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0;opacity:0;pointer-events:none;';
+
+    let printed = false;
+    frame.addEventListener('load', function () {
+      if (printed) return;
+      printed = true;
+      // PDF-viewer heeft even nodig om de pagina's op te bouwen.
+      setTimeout(function () {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+          window.dispatchEvent(new CustomEvent('fdp:printed'));
+        } catch (error) {
+          console.error('Print error:', error);
+        }
+        // Focus terug naar de kiosk.
+        try { window.focus(); } catch (error) { /* negeer */ }
+      }, source.html ? 250 : 800);
+    });
+
+    if (source.html) {
+      frame.srcdoc = source.html;
+    } else {
+      frame.src = source.url;
+    }
+    document.body.appendChild(frame);
+
+    // Opruimen na 2 minuten (of eerder, bij de volgende printopdracht).
+    setTimeout(function () {
+      if (frame.isConnected) frame.remove();
+      if (source.revoke && source.url) URL.revokeObjectURL(source.url);
+    }, 120000);
+    return true;
+  }
+  window.fdpPrintInFrame = printInFrame;
+
   const folderName = config.folderName;
   const uploadPath = config.uploadPath;
   const downloadAllEnabled = config.enableDownloadAll === true;
@@ -888,22 +943,7 @@
 
       const blob = await response.blob();
       const pdfObjectUrl = URL.createObjectURL(blob);
-      const printWindow = window.open(pdfObjectUrl, '_blank');
-
-      if (printWindow) {
-        printWindow.focus();
-        setTimeout(function () {
-          try {
-            printWindow.print();
-          } catch (error) {
-            console.error('Print all error:', error);
-          } finally {
-            URL.revokeObjectURL(pdfObjectUrl);
-          }
-        }, 700);
-      } else {
-        URL.revokeObjectURL(pdfObjectUrl);
-      }
+      printInFrame({ url: pdfObjectUrl, revoke: true });
     } catch (error) {
       window.alert(t('printAllError'));
       console.error('Print all error:', error);
@@ -1138,8 +1178,6 @@
     }
 
     function printImpositionLayout(layout) {
-      const printWindow = window.open('', '_blank');
-      if (!printWindow) return false;
 
       const isA3 = layout.paperSize === 'A3';
       const shortEdgeMm = isA3 ? 297 : 210;
@@ -1173,13 +1211,9 @@
         + '@media print{html,body{background:#fff;} .print-page{padding:0;min-height:auto;align-items:flex-start;justify-content:center;} .sheet{box-shadow:none;}}'
         + '</style></head><body>'
         + pagesMarkup
-        + '<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},250);});</script>'
         + '</body></html>';
 
-      printWindow.document.open();
-      printWindow.document.write(html);
-      printWindow.document.close();
-      return true;
+      return printInFrame({ html: html });
     }
 
     const impositionLayout = resolveImpositionSettings(encodedFileName);
@@ -1198,17 +1232,9 @@
       const printableUrl = shouldConvertToPdf
         ? (currentPreviewPdfObjectUrl || await getPdfBlobUrl(encodedFileName))
         : buildAssetUrl('preview', encodedFileName);
-      const printWindow = window.open(printableUrl, '_blank');
-      if (printWindow) {
-        printWindow.focus();
-        setTimeout(function () {
-          try {
-            printWindow.print();
-          } catch (error) {
-            console.error('Print error:', error);
-          }
-        }, 600);
-      }
+      // currentPreviewPdfObjectUrl wordt nog door de voorbeeldweergave gebruikt,
+      // dus die niet vrijgeven.
+      printInFrame({ url: printableUrl });
       return;
     }
 
@@ -1217,13 +1243,7 @@
         const response = await fetch(buildAssetUrl('textPreview', encodedFileName));
         if (!response.ok) throw new Error('Status ' + response.status);
         const text = await response.text();
-        const textWindow = window.open('', '_blank');
-        if (textWindow) {
-          textWindow.document.write('<!doctype html><html><head><title>' + escapeHtml(fileName) + '</title><style>@page { margin: 0; } * { margin: 0; padding: 0; } body { margin: 0; padding: 1cm; font-family: monospace; white-space: pre-wrap; word-break: break-word; } @media print { * { margin: 0 !important; padding: 0 !important; } body { margin: 0 !important; padding: 1cm !important; } }</style></head><body><pre>' + escapeHtml(text) + '</pre></body></html>');
-          textWindow.document.close();
-          textWindow.focus();
-          textWindow.print();
-        }
+        printInFrame({ html: '<!doctype html><html><head><title>' + escapeHtml(fileName) + '</title><style>@page { margin: 0; } * { margin: 0; padding: 0; } body { margin: 0; padding: 1cm; font-family: monospace; white-space: pre-wrap; word-break: break-word; } @media print { * { margin: 0 !important; padding: 0 !important; } body { margin: 0 !important; padding: 1cm !important; } }</style></head><body><pre>' + escapeHtml(text) + '</pre></body></html>' });
       } catch (error) {
         console.error('Print text error:', error);
       }
