@@ -1419,7 +1419,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm) };
 
   if (!session) return { ...base, status: 'idle' };
 
