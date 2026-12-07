@@ -14,7 +14,62 @@
   //   source.url    -> een PDF/afbeelding (blob:-url of url van deze site)
   //   source.html   -> een complete HTML-pagina (opmaakvel, tekstbestand)
   //   source.revoke -> true als de blob:-url na afloop vrijgegeven mag worden
+  function printConfirmOn() {
+    const timerApi = window.FDPStationTimer;
+    const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    return !!(station && station.printConfirm);
+  }
+
+  // Zonder bevestigingsscherm: direct printen via een onzichtbaar iframe.
+  function printSilently(source) {
+    const previous = document.getElementById('fdp-print-frame');
+    if (previous) previous.remove();
+
+    const frame = document.createElement('iframe');
+    frame.id = 'fdp-print-frame';
+    frame.title = 'print';
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    // Buiten beeld maar met normale afmetingen: de PDF-viewer van Chrome print
+    // niets als het iframe 0 groot of display:none is.
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0;opacity:0;pointer-events:none;';
+
+    return new Promise(function (resolve) {
+      let printed = false;
+      frame.addEventListener('load', function () {
+        if (printed) return;
+        printed = true;
+        setTimeout(function () {
+          try {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+            window.dispatchEvent(new CustomEvent('fdp:printed'));
+          } catch (error) {
+            console.error('Print error:', error);
+          }
+          try { window.focus(); } catch (error) { /* negeer */ }
+          resolve(true);
+        }, source.html ? 250 : 800);
+      });
+
+      if (source.html) {
+        frame.srcdoc = source.html;
+      } else {
+        frame.src = source.url;
+      }
+      document.body.appendChild(frame);
+
+      setTimeout(function () {
+        if (frame.isConnected) frame.remove();
+        if (source.revoke && source.url) URL.revokeObjectURL(source.url);
+      }, 120000);
+    });
+  }
+
   function printInFrame(source) {
+    // Bevestigingsscherm alleen op stations met "printConfirm" in stations.json.
+    if (!printConfirmOn()) return printSilently(source);
+
     const en = typeof currentLanguage !== 'undefined' && currentLanguage === 'en';
     const text = en
       ? { title: 'Check your print', sub: 'This is what will be printed. Is it correct? Press Print.', print: 'Print', cancel: 'Cancel' }

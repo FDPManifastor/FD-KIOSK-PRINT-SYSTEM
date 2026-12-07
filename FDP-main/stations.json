@@ -1,5 +1,5 @@
 {
-  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
+  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). printConfirm: eerst het scherm 'Controleer je print' tonen, de klant drukt zelf op Printen. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
   "defaults": {
     "pricing": { "baseCents": 95, "baseMinutes": 10, "stepCents": 5, "stepMinutes": 1 },
     "selfFinish": true,
@@ -12,6 +12,7 @@
     "printCounting": false,
     "officeTools": true,
     "labelTools": true,
+    "printConfirm": false,
     "analytics": true,
     "freeSessionCoversPrints": false,
     "printPricing": {
@@ -36,6 +37,6 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht" },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCounting": true, "analytics": true }
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printConfirm": true, "printCounting": true, "analytics": true }
   ]
 }
