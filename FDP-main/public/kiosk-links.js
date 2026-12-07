@@ -1,11 +1,10 @@
 // Mailknoppen en andere externe links (Gmail, Hotmail, WhatsApp, ...).
 // Alleen op stations met "linkGuard" in stations.json.
 //
-// In Chrome-kioskmodus opent zo'n link een schermvullend venster zonder knoppen.
-// Daarom eerst een uitlegvenster: log uit als je klaar bent, en onderin staat de
-// knop "Terug naar de kiosk" (die zet het hulpprogramma tools/kiosk-terugknop op de
-// kioskcomputer neer). Eindigt de sessie (scherm op slot), dan sluit de kiosk de
-// vensters die hij geopend heeft.
+// Eerst een uitlegvenster: log uit als je klaar bent, en terug naar de kiosk via het
+// tabblad "FD Printing Center" (Chrome draait voorlopig als gewoon venster met
+// tabbladen, niet in kioskmodus). Eindigt de sessie (scherm op slot), dan sluit de
+// kiosk de tabbladen die hij geopend heeft.
 // Laden NA station-timer.js.
 (function () {
   const timer = window.FDPStationTimer;
@@ -17,7 +16,7 @@
       logout: 'Log uit als je klaar bent.',
       logoutSub: 'Anders blijft je account open voor de volgende klant.',
       back: 'Terug naar de kiosk?',
-      backSub: 'Tik onderin het scherm op de knop "Terug naar de kiosk".',
+      backSub: 'Klik bovenin op het tabblad "FD Printing Center".',
       go: 'Ga naar {site}',
       cancel: 'Annuleren'
     },
@@ -26,7 +25,7 @@
       logout: 'Sign out when you are done.',
       logoutSub: 'Otherwise your account stays open for the next customer.',
       back: 'Back to the kiosk?',
-      backSub: 'Tap the "Back to the kiosk" button at the bottom of the screen.',
+      backSub: 'Click the "FD Printing Center" tab at the top.',
       go: 'Go to {site}',
       cancel: 'Cancel'
     }
