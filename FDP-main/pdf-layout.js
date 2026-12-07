@@ -52,11 +52,14 @@ async function info(buffer) {
 }
 
 function clampOptions(opts) {
-  const paper = PAPER[opts.paper] ? opts.paper : 'a4';
-  const size = GRID[opts.size] ? opts.size : 'full';
-  const copies = Math.min(8, Math.max(1, parseInt(opts.copies, 10) || 1));
+  // 'original': elke pagina houdt zijn eigen maat (alleen om exemplaren te herhalen).
+  const paper = (PAPER[opts.paper] || opts.paper === 'original') ? opts.paper : 'a4';
+  const size = paper !== 'original' && GRID[opts.size] ? opts.size : 'full';
+  const maxCopies = Math.min(99, Math.max(1, parseInt(opts.maxCopies, 10) || 8));
+  const copies = Math.min(maxCopies, Math.max(1, parseInt(opts.copies, 10) || 1));
   const orient = ['auto', 'portrait', 'landscape'].includes(opts.orient) ? opts.orient : 'auto';
-  return { paper, size, copies, orient };
+  // collate: hele sets achter elkaar (1,2,3,1,2,3) in plaats van per pagina (1,1,2,2).
+  return { paper, size, copies, orient, collate: !!opts.collate };
 }
 
 function drawCutLines(page, sheetW, sheetH, grid) {
@@ -73,11 +76,13 @@ function drawCutLines(page, sheetW, sheetH, grid) {
 
 async function layout(items, rawOpts) {
   const opts = clampOptions(rawOpts || {});
-  const [sheetW, sheetH] = PAPER[opts.paper];
+  const original = opts.paper === 'original';
+  let [sheetW, sheetH] = original ? [0, 0] : PAPER[opts.paper];
   const grid = GRID[opts.size];
   const perSheet = grid.cols * grid.rows;
-  const cellW = sheetW / grid.cols;
-  const cellH = sheetH / grid.rows;
+  let cellW = sheetW / grid.cols;
+  let cellH = sheetH / grid.rows;
+  const margin = original ? 0 : CELL_MARGIN;
 
   const out = await PDFDocument.create();
   const queue = [];
@@ -85,16 +90,25 @@ async function layout(items, rawOpts) {
     const src = await load(item.buffer);
     const indices = src.getPageIndices();
     const embedded = await out.embedPdf(src, indices);
-    indices.forEach((index, i) => {
-      const geometry = pageGeometry(src.getPage(index));
-      for (let n = 0; n < opts.copies; n += 1) queue.push({ page: embedded[i], geometry });
-    });
+    const entries = indices.map((index, i) => ({ page: embedded[i], geometry: pageGeometry(src.getPage(index)) }));
+    if (opts.collate) {
+      for (let n = 0; n < opts.copies; n += 1) entries.forEach((entry) => queue.push(entry));
+    } else {
+      entries.forEach((entry) => { for (let n = 0; n < opts.copies; n += 1) queue.push(entry); });
+    }
   }
+  if (queue.length > 2000) throw new Error('Te veel pagina\'s.');
   if (!queue.length) throw new Error('Geen pagina\'s om te plaatsen.');
 
   let sheet = null;
   queue.forEach((entry, index) => {
     const slot = index % perSheet;
+    if (original) {
+      sheetW = entry.geometry.shownWidth;
+      sheetH = entry.geometry.shownHeight;
+      cellW = sheetW;
+      cellH = sheetH;
+    }
     if (slot === 0) {
       sheet = out.addPage([sheetW, sheetH]);
       if (perSheet > 1) drawCutLines(sheet, sheetW, sheetH, grid);
@@ -103,15 +117,17 @@ async function layout(items, rawOpts) {
     const row = Math.floor(slot / grid.cols);
     const cellX = col * cellW;
     const cellY = sheetH - (row + 1) * cellH; // pdf telt van onderen
-    const availW = cellW - 2 * CELL_MARGIN;
-    const availH = cellH - 2 * CELL_MARGIN;
+    const availW = cellW - 2 * margin;
+    const availH = cellH - 2 * margin;
 
     const g = entry.geometry;
     const fit = (w, h) => Math.min(availW / w, availH / h);
     // Extra kwartslag (tegen de klok in) bovenop de draaiing die de pagina zelf al heeft.
     let extra = 0;
     const shownLandscape = g.shownWidth > g.shownHeight;
-    if (opts.orient === 'auto') {
+    if (original) {
+      extra = 0;
+    } else if (opts.orient === 'auto') {
       if (fit(g.shownHeight, g.shownWidth) > fit(g.shownWidth, g.shownHeight) * 1.02) extra = 90;
     } else if ((opts.orient === 'landscape') !== shownLandscape && g.shownWidth !== g.shownHeight) {
       extra = 90;
