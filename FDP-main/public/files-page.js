@@ -14,6 +14,16 @@
   //   source.url    -> een PDF/afbeelding (blob:-url of url van deze site)
   //   source.html   -> een complete HTML-pagina (opmaakvel, tekstbestand)
   //   source.revoke -> true als de blob:-url na afloop vrijgegeven mag worden
+  // Bestandsvoorbeeld zonder de werkbalk van Chrome (printer, presenteren, downloaden):
+  // die printer-knop print in kioskmodus direct, buiten "Controleer je print" om, en
+  // "Presenteren" zet de PDF schermvullend zonder weg terug. Per station: safePreview.
+  function safePreviewUrl(url) {
+    const timerApi = window.FDPStationTimer;
+    const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    if (!station || !station.safePreview || !url || url.indexOf('#') !== -1) return url;
+    return url + '#toolbar=0&navpanes=0&view=FitH';
+  }
+
   function printConfirmOn() {
     const timerApi = window.FDPStationTimer;
     const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
@@ -1222,7 +1232,7 @@
 
         currentPreviewPdfObjectUrl = await getPdfBlobUrl(encodedFileName);
         previewContent.innerHTML = printAction
-          + '<iframe src="' + currentPreviewPdfObjectUrl + '" class="w-full h-96 rounded-xl border border-zinc-100 bg-white"></iframe>';
+          + '<iframe src="' + safePreviewUrl(currentPreviewPdfObjectUrl) + '" class="w-full h-96 rounded-xl border border-zinc-100 bg-white"></iframe>';
       } catch (error) {
         previewContent.innerHTML = '<p class="text-sm text-red-700">' + t('filesError') + '</p>';
       }
@@ -1231,7 +1241,7 @@
 
     if (extension === 'pdf') {
       previewContent.innerHTML = printAction
-        + '<iframe src="' + previewUrl + '" class="w-full h-96 rounded-xl border border-zinc-100 bg-white"></iframe>';
+        + '<iframe src="' + safePreviewUrl(previewUrl) + '" class="w-full h-96 rounded-xl border border-zinc-100 bg-white"></iframe>';
       return;
     }
 

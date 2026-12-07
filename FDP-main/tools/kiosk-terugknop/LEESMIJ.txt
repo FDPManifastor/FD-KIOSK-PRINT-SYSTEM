@@ -1,0 +1,36 @@
+FD Printing Center - knop "Terug naar de kiosk"
+================================================
+
+Waarom
+------
+In Chrome-kioskmodus opent een mailknop (Gmail, Hotmail, WhatsApp, ...) een
+schermvullend venster zonder knoppen. De klant kan dan niet terug naar de kiosk.
+Dit hulpprogramma zet in dat geval onderin het scherm een grote knop
+"<- Terug naar de kiosk". Een tik sluit het mailvenster; de kiosk staat er nog achter.
+
+Installeren (op de kioskcomputer)
+---------------------------------
+1. Zet deze map op de kioskcomputer (bijvoorbeeld op een USB-stick).
+2. Sluit de kiosk tijdelijk: Ctrl+Alt+Del > Taakbeheer > Bestand > Nieuwe taak
+   uitvoeren > C:\kiosk\Kiosk-stoppen.bat
+3. Dubbelklik op Installeren-terugknop.bat.
+4. Herstart de pc. De kiosk en de terugknop starten vanzelf.
+
+Testen
+------
+Tik in de kiosk op Gmail > "Ga naar Gmail". Onderin verschijnt de zwarte knop
+"<- Terug naar de kiosk". Tik erop: het Gmail-venster sluit en de kiosk is terug.
+In de kiosk zelf is de knop niet te zien.
+
+Goed om te weten
+----------------
+- De knop herkent de kiosk aan de venstertitel "FD Printing Center". Elk ander
+  Chrome- of Edge-venster krijgt de knop.
+- De knop pakt de focus niet: typen in Gmail gaat gewoon door.
+- Sluiten is geen uitloggen. Daarom vraagt de kiosk de klant eerst om uit te
+  loggen, en sluit hij aan het eind van de sessie de vensters die hij opende.
+- Log: C:\kiosk\terugknop-log.txt
+
+Verwijderen
+-----------
+Dubbelklik op Verwijderen-terugknop.bat.
