@@ -12,7 +12,7 @@
     "printCounting": false,
     "officeTools": true,
     "labelTools": true,
-    "printConfirm": false,
+    "printConfirm": true,
     "analytics": true,
     "freeSessionCoversPrints": false,
     "printPricing": {
@@ -37,6 +37,6 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht" },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printConfirm": true, "printCounting": true, "analytics": true }
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCounting": true, "analytics": true }
   ]
 }
