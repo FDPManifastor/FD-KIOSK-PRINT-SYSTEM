@@ -23,6 +23,9 @@ function Write-Log([string]$text) {
   try { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $text) } catch { }
 }
 
+Write-Log "Script start (PowerShell $($PSVersionTable.PSVersion))"
+trap { Write-Log ("GESTOPT door fout: " + $_.Exception.Message); break }
+
 # Maar een exemplaar tegelijk.
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Global\FDP-Kiosk-Terugknop', [ref]$created)
@@ -30,7 +33,8 @@ if (-not $created) { exit 0 }
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
+$refs = @([System.Windows.Forms.Form].Assembly.Location, [System.Drawing.Point].Assembly.Location)
+Add-Type -ReferencedAssemblies $refs -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -42,6 +46,17 @@ public static class FdpWin {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+  // Ctrl+W: sluit het actieve tabblad (in kioskmodus opent Gmail soms als tabblad
+  // in hetzelfde venster; dan mag niet het hele venster dicht).
+  public static void CtrlW() {
+    keybd_event(0x11, 0, 0, UIntPtr.Zero);
+    keybd_event(0x57, 0, 0, UIntPtr.Zero);
+    keybd_event(0x57, 0, 2, UIntPtr.Zero);
+    keybd_event(0x11, 0, 2, UIntPtr.Zero);
+  }
   [DllImport("gdi32.dll")] public static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
 
   public static string Title(IntPtr hWnd) {
@@ -122,8 +137,10 @@ $button.Add_Click({
     $title = [FdpWin]::Title($hWnd)
     # Nooit het kioskvenster zelf sluiten.
     if ($title -notlike "*$KioskTitle*") {
-      [void][FdpWin]::PostMessage($hWnd, $WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
-      Write-Log "Venster gesloten: $title"
+      [void][FdpWin]::SetForegroundWindow($hWnd)
+      Start-Sleep -Milliseconds 80
+      [FdpWin]::CtrlW()
+      Write-Log "Tabblad gesloten (Ctrl+W): $title"
     }
   }
   $script:target = [IntPtr]::Zero
