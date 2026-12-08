@@ -16,7 +16,7 @@
       logout: 'Log uit als je klaar bent.',
       logoutSub: 'Anders blijft je account open voor de volgende klant.',
       back: 'Terug naar de kiosk?',
-      backSub: 'Klik bovenin op het tabblad "FD Printing Center".',
+      backSub: 'Tik onderin het scherm op de knop "Terug naar de kiosk".',
       go: 'Ga naar {site}',
       cancel: 'Annuleren'
     },
@@ -25,7 +25,7 @@
       logout: 'Sign out when you are done.',
       logoutSub: 'Otherwise your account stays open for the next customer.',
       back: 'Back to the kiosk?',
-      backSub: 'Click the "FD Printing Center" tab at the top.',
+      backSub: 'Tap the "Back to the kiosk" button at the bottom of the screen.',
       go: 'Go to {site}',
       cancel: 'Cancel'
     }

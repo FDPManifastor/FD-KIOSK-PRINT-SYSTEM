@@ -7,7 +7,7 @@
 # - De knop verschijnt alleen als een ANDER Chrome-venster dan de kiosk vooraan staat.
 #   De kiosk herkennen we aan de venstertitel (standaard "FD Printing Center").
 # - De knop neemt de focus niet over: typen in Gmail gaat gewoon door.
-# - Er draait maar één exemplaar tegelijk.
+# - Er draait maar een exemplaar tegelijk.
 #
 # Starten: Installeren-terugknop.bat (zet het in Opstarten). Log: C:\kiosk\terugknop-log.txt
 
@@ -23,7 +23,7 @@ function Write-Log([string]$text) {
   try { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $text) } catch { }
 }
 
-# Maar één exemplaar tegelijk.
+# Maar een exemplaar tegelijk.
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Global\FDP-Kiosk-Terugknop', [ref]$created)
 if (-not $created) { exit 0 }
