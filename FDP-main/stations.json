@@ -1,5 +1,5 @@
 {
-  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). safePreview: in het Bestandsvoorbeeld de werkbalk van Chrome (printer, presenteren, downloaden) verbergen. linkGuard: mailknoppen eerst een uitlegvenster (uitloggen, terugknop) en geopende vensters sluiten aan het eind van de sessie. printConfirm: eerst het scherm 'Controleer je print' tonen, de klant drukt zelf op Printen. printFit: in dat scherm de keuze 'Passend op A4/A3' tonen, bv. [\"a4\",\"a3\"] of false. printCopies: in dat scherm ook het aantal exemplaren (- 1 +) tonen. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
+  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). safePreview: in het Bestandsvoorbeeld de werkbalk van Chrome (printer, presenteren, downloaden) verbergen. linkGuard: mailknoppen eerst een uitlegvenster (uitloggen, terugknop) en geopende vensters sluiten aan het eind van de sessie. printConfirm: eerst het scherm 'Controleer je print' tonen, de klant drukt zelf op Printen. printFit: in dat scherm de keuze 'Passend op A4/A3' tonen, bv. [\"a4\",\"a3\"] of false. printCopies: in dat scherm ook het aantal exemplaren (- 1 +) tonen. hotFolderPrint: 'Printen' downloadt de printklare PDF naar de printmappen op de kiosk-pc (zwart-wit/kleur en enkel-/dubbelzijdig kiezen); het printscript daar print hem direct en wist alles aan het eind van de sessie (zie tools/direct-printen). 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
   "defaults": {
     "pricing": { "baseCents": 95, "baseMinutes": 10, "stepCents": 5, "stepMinutes": 1 },
     "selfFinish": true,
@@ -15,6 +15,7 @@
     "printConfirm": true,
     "safePreview": false,
     "linkGuard": false,
+    "hotFolderPrint": false,
     "printFit": ["a4", "a3"],
     "printCopies": false,
     "analytics": true,
@@ -41,6 +42,6 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht" },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCopies": true, "printCounting": true, "analytics": true, "safePreview": true, "linkGuard": true }
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCopies": true, "printCounting": true, "analytics": true, "safePreview": true, "linkGuard": true, "hotFolderPrint": true }
   ]
 }

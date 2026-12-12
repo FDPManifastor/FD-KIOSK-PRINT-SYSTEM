@@ -1,0 +1,235 @@
+# FD Printing Center - direct printen via printmappen (hot folders)
+#
+# Draait op de kiosk-pc (Taakplanner-taak "FD Kiosk Printen", bij aanmelden).
+#  1. De kiosk downloadt bij "Printen" een PDF naar C:\kiosk\print\_Inbox met het
+#     printprofiel in de naam, bijv. FDP__ZW_A4_Dubbelzijdig__test_copy1__20261212-190512-123.pdf
+#  2. Dit script zet hem in de map van dat profiel (bijv. ZW_A4_Dubbelzijdig).
+#  3. Elke profielmap wordt geprint naar zijn eigen Windows-printerwachtrij, met
+#     SumatraPDF en vaste instellingen (papier, kleur, enkel-/dubbelzijdig).
+#  4. Is de sessie van de klant klaar (status van de kiosk-server), dan print het
+#     eerst wat nog klaarstaat en wist daarna ALLE bestanden in de printmappen,
+#     ook andere downloads van de klant (bijvoorbeeld mailbijlagen).
+#
+# Instellingen: C:\kiosk\print-config.json. Logboek: C:\kiosk\print\print-log.txt
+# (zonder bestandsnamen van klanten).
+# Werkt met Windows PowerShell 5.1.
+
+$ErrorActionPreference = 'Continue'
+$configPath = 'C:\kiosk\print-config.json'
+
+# Een exemplaar tegelijk.
+$mutex = New-Object System.Threading.Mutex($false, 'Local\FDKioskPrintWatcher')
+if (-not $mutex.WaitOne(0)) { exit 0 }
+
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+
+$config = Get-Content -Raw -Path $configPath | ConvertFrom-Json
+$root = $config.root
+$logFile = Join-Path $root 'print-log.txt'
+
+function Write-Log([string]$text) {
+    try {
+        if ((Test-Path $logFile) -and ((Get-Item $logFile).Length -gt 1MB)) {
+            Move-Item -Force $logFile ($logFile + '.old')
+        }
+        Add-Content -Path $logFile -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $text) -Encoding UTF8
+    } catch { }
+}
+
+# Station: uit de config, anders uit C:\kiosk\station.txt (de kiosk-URL).
+function Get-StationFolder {
+    if ($config.station) { return [string]$config.station }
+    $stationFile = 'C:\kiosk\station.txt'
+    if (Test-Path $stationFile) {
+        $url = (Get-Content -Raw $stationFile).Trim()
+        $m = [regex]::Match($url, 'files_([A-Za-z0-9_]+)\.html')
+        if ($m.Success) { return $m.Groups[1].Value }
+    }
+    return ''
+}
+
+$station = Get-StationFolder
+$inbox = Join-Path $root '_Inbox'
+$busy = Join-Path $root '_Bezig'
+$done = Join-Path $root '_Geprint'
+$failed = Join-Path $root '_Fout'
+$profiles = @{}
+foreach ($p in $config.profiles.PSObject.Properties) { $profiles[$p.Name] = $p.Value }
+
+foreach ($dir in @($inbox, $busy, $done, $failed) + @($profiles.Keys | ForEach-Object { Join-Path $root $_ })) {
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+}
+
+$namePattern = '^FDP__([A-Za-z0-9_]+?)__.*\.pdf$'
+
+# Is het bestand helemaal geschreven (niet meer in gebruik door Chrome)?
+function Test-FileReady([string]$path) {
+    try {
+        $stream = [System.IO.File]::Open($path, 'Open', 'Read', 'None')
+        $stream.Close()
+        return $true
+    } catch { return $false }
+}
+
+function Get-FreeName([string]$dir, [string]$name) {
+    $target = Join-Path $dir $name
+    $i = 1
+    while (Test-Path $target) {
+        $target = Join-Path $dir ([IO.Path]::GetFileNameWithoutExtension($name) + "_$i" + [IO.Path]::GetExtension($name))
+        $i++
+    }
+    return $target
+}
+
+# 1. Inbox: bestanden van de kiosk naar de juiste profielmap. Andere downloads blijven staan.
+function Invoke-Inbox {
+    Get-ChildItem -Path $inbox -File -Filter '*.pdf' -ErrorAction SilentlyContinue | ForEach-Object {
+        $m = [regex]::Match($_.Name, $namePattern)
+        if (-not $m.Success) { return }
+        $profileName = $m.Groups[1].Value
+        $key = $profiles.Keys | Where-Object { $_ -ieq $profileName } | Select-Object -First 1
+        if (-not $key) {
+            Write-Log "Onbekend printprofiel '$profileName', bestand naar _Fout."
+            Move-Item -Force $_.FullName (Get-FreeName $failed $_.Name) -ErrorAction SilentlyContinue
+            return
+        }
+        if (-not (Test-FileReady $_.FullName)) { return }
+        Move-Item -Path $_.FullName -Destination (Get-FreeName (Join-Path $root $key) $_.Name) -ErrorAction SilentlyContinue
+    }
+}
+
+# 2. Profielmappen printen, oudste eerst.
+function Invoke-PrintFolders {
+    foreach ($key in $profiles.Keys) {
+        $dir = Join-Path $root $key
+        $files = Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -match '^\.(pdf|jpe?g|png)$' } | Sort-Object LastWriteTime
+        foreach ($file in $files) {
+            if (-not (Test-FileReady $file.FullName)) { continue }
+            Invoke-PrintFile $key $file
+        }
+    }
+}
+
+function Invoke-PrintFile([string]$key, $file) {
+    $prof = $profiles[$key]
+    $sizeKb = [math]::Round($file.Length / 1KB)
+    $working = Get-FreeName $busy $file.Name
+    try { Move-Item -Path $file.FullName -Destination $working -ErrorAction Stop } catch { return }
+
+    $ok = $false
+    $reason = ''
+    if (-not (Test-Path $config.sumatra)) {
+        $reason = 'SumatraPDF niet gevonden: ' + $config.sumatra
+    } else {
+        $sumatraArgs = @('-print-to', ('"' + $prof.printer + '"'), '-print-settings', ('"' + $prof.settings + '"'), '-silent', '-exit-on-print', ('"' + $working + '"'))
+        try {
+            $proc = Start-Process -FilePath $config.sumatra -ArgumentList $sumatraArgs -PassThru -WindowStyle Hidden
+            if ($proc.WaitForExit(180000)) {
+                if ($proc.ExitCode -eq 0) { $ok = $true } else { $reason = 'SumatraPDF foutcode ' + $proc.ExitCode }
+            } else {
+                try { $proc.Kill() } catch { }
+                $reason = 'SumatraPDF reageerde niet binnen 3 minuten'
+            }
+        } catch {
+            $reason = $_.Exception.Message
+        }
+    }
+
+    if ($ok) {
+        Move-Item -Force $working (Get-FreeName $done $file.Name) -ErrorAction SilentlyContinue
+        Write-Log "Geprint: $key naar '$($prof.printer)' ($sizeKb kB)."
+    } else {
+        Move-Item -Force $working (Get-FreeName $failed $file.Name) -ErrorAction SilentlyContinue
+        Write-Log "FOUT bij printen $key ($sizeKb kB): $reason"
+    }
+}
+
+# 3. Alles wissen: inbox (ook andere downloads), profielmappen, geprint, fout, bezig.
+function Clear-AllFiles([string]$why) {
+    $count = 0
+    $dirs = @($inbox, $busy, $done, $failed) + @($profiles.Keys | ForEach-Object { Join-Path $root $_ })
+    foreach ($dir in $dirs) {
+        Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
+                $count++
+            } catch {
+                Write-Log "Kon een bestand niet wissen (nog in gebruik?): $($_.Exception.Message)"
+            }
+        }
+    }
+    if ($count -gt 0) { Write-Log "Gewist ($why): $count bestand(en)." }
+}
+
+function Test-AnyFileOlderThan([int]$minutes) {
+    $limit = (Get-Date).AddMinutes(-$minutes)
+    $dirs = @($inbox, $busy, $done, $failed) + @($profiles.Keys | ForEach-Object { Join-Path $root $_ })
+    foreach ($dir in $dirs) {
+        $old = Get-ChildItem -Path $dir -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $limit } | Select-Object -First 1
+        if ($old) { return $true }
+    }
+    return $false
+}
+
+# 4. Sessiestatus bij de kiosk-server.
+function Get-SessionState {
+    if (-not $station) { return $null }
+    try {
+        $r = Invoke-RestMethod -Uri ($config.server.TrimEnd('/') + '/station/status/' + $station) -TimeoutSec 8 -UseBasicParsing
+        $active = ($r.status -eq 'active' -or $r.status -eq 'paused')
+        return @{ active = $active; key = ([string]$r.status + '|' + [string]$r.startedAt); startedAt = [string]$r.startedAt }
+    } catch {
+        return $null
+    }
+}
+
+Write-Log "Printscript gestart (station: $station)."
+if (-not $station) { Write-Log 'Geen station gevonden (C:\kiosk\station.txt); wissen na sessie werkt alleen op leeftijd van de bestanden.' }
+
+$state = Get-SessionState
+if ($state -eq $null -or -not $state.active) {
+    Clear-AllFiles 'opstarten'
+}
+$wasActive = ($state -ne $null -and $state.active)
+$lastStartedAt = if ($state -ne $null) { $state.startedAt } else { '' }
+$lastStatusCheck = Get-Date
+$lastServerContact = Get-Date
+$lastAgeCheck = Get-Date
+
+while ($true) {
+    Invoke-Inbox
+    Invoke-PrintFolders
+
+    if (((Get-Date) - $lastStatusCheck).TotalSeconds -ge 3) {
+        $lastStatusCheck = Get-Date
+        $state = Get-SessionState
+        if ($state -ne $null) {
+            $lastServerContact = Get-Date
+            $newSession = ($state.startedAt -ne $lastStartedAt -and $lastStartedAt -ne '')
+            if ($wasActive -and (-not $state.active -or $newSession)) {
+                # Sessie klaar: eerst printen wat al klaarstaat, dan alles wissen.
+                Start-Sleep -Seconds 2
+                Invoke-Inbox
+                Invoke-PrintFolders
+                Clear-AllFiles 'einde sessie'
+            } elseif (-not $state.active -and (Test-AnyFileOlderThan 2)) {
+                # Geen sessie bezig maar wel oude bestanden (bijv. overgang gemist).
+                Clear-AllFiles 'geen sessie actief'
+            }
+            $wasActive = $state.active
+            $lastStartedAt = $state.startedAt
+        }
+    }
+
+    # Server lang niet bereikbaar: op leeftijd wissen.
+    if (((Get-Date) - $lastAgeCheck).TotalSeconds -ge 60) {
+        $lastAgeCheck = Get-Date
+        $maxAge = [int]$config.maxAgeMinutes
+        if ($maxAge -gt 0 -and ((Get-Date) - $lastServerContact).TotalMinutes -ge 5 -and (Test-AnyFileOlderThan $maxAge)) {
+            Clear-AllFiles "server onbereikbaar, ouder dan $maxAge minuten"
+        }
+    }
+
+    Start-Sleep -Milliseconds 1000
+}

@@ -1,0 +1,52 @@
+FD Printing Center - Direct printen via printmappen (hot folders)
+==================================================================
+
+WAT HET DOET
+De klant drukt in "Controleer je print" op Printen. De kiosk downloadt dan de
+printklare PDF naar C:\kiosk\print\_Inbox. Het printscript zet hem in de map
+van zijn profiel en print hem meteen, zonder printvenster:
+
+  Map                   Printerwachtrij       Papier  Kleur      Zijden
+  ZW_A4_Enkelzijdig     FD ZW Enkelzijdig     A4      zwart-wit  enkel
+  ZW_A4_Dubbelzijdig    FD ZW Dubbelzijdig    A4      zwart-wit  dubbel
+  KL_A4_Enkelzijdig     FD KL Enkelzijdig     A4      kleur      enkel
+  KL_A4_Dubbelzijdig    FD KL Dubbelzijdig    A4      kleur      dubbel
+  ZW_A3_Enkelzijdig     FD ZW Enkelzijdig     A3      zwart-wit  enkel
+  KL_A3_Enkelzijdig     FD KL Enkelzijdig     A3      kleur      enkel
+
+Is de sessie klaar (klant drukt op Klaar, time-out, of personeel stopt hem),
+dan print het script eerst wat nog klaarstaat en wist daarna ALLE bestanden in
+C:\kiosk\print (ook andere downloads van de klant, zoals mailbijlagen).
+
+INSTALLEREN (na de kiosk-installatie)
+1. Zorg dat de Canon-driver op de pc staat (mag al bij een bestaande printer
+   horen). Of zet de driver (.inf met bestanden) in een map "driver" hiernaast.
+2. Dubbelklik op Installeren-printen.bat en klik "Ja" bij beheerdersrechten.
+3. Vul het IP-adres van de printer van dit station in (wordt voorgesteld als
+   de printer al geinstalleerd is). Kies zo nodig de driver.
+4. De installer maakt de 4 wachtrijen, de mappen, zet SumatraPDF neer
+   (download van sumatrapdfreader.org, of legt SumatraPDF*.exe uit deze map
+   neer), stelt Chrome in en start de taak "FD Kiosk Printen".
+5. Herstart de pc (Chrome neemt de downloadmap pas na een herstart over).
+6. Zet in stations.json "hotFolderPrint": true voor dit station (staat al aan
+   voor het teststation) en deploy.
+
+Je mag Installeren-printen.bat altijd opnieuw draaien (bijv. ander IP-adres).
+De wachtrijen die je zelf al had aangemaakt blijven staan; die mag je weghalen.
+
+TESTEN
+- Start een sessie, open een PDF, druk op Printen, kies bijv. Kleur +
+  Dubbelzijdig, Printen. Binnen een paar seconden komt de print uit.
+- Logboek: C:\kiosk\print\print-log.txt (zonder bestandsnamen van klanten).
+- Mislukt een print, dan staat het bestand in C:\kiosk\print\_Fout (tot het
+  einde van de sessie) en de reden in het logboek.
+- Print een wachtrij niet in kleur of niet dubbelzijdig? Open Printers en
+  scanners > FD KL ... > Voorkeursinstellingen en zet het daar goed.
+
+INSTELLINGEN
+C:\kiosk\print-config.json: per map de wachtrij en de SumatraPDF-instellingen
+(paper=A4/A3, monochrome/color, simplex/duplexlong). Na een wijziging de pc
+herstarten.
+
+VERWIJDEREN
+Dubbelklik op Verwijderen-printen.bat.

@@ -59,7 +59,8 @@ function clampOptions(opts) {
   const copies = Math.min(maxCopies, Math.max(1, parseInt(opts.copies, 10) || 1));
   const orient = ['auto', 'portrait', 'landscape'].includes(opts.orient) ? opts.orient : 'auto';
   // collate: hele sets achter elkaar (1,2,3,1,2,3) in plaats van per pagina (1,1,2,2).
-  return { paper, size, copies, orient, collate: !!opts.collate };
+  // duplex: bij dubbelzijdig printen elk exemplaar op een even aantal vakken laten eindigen.
+  return { paper, size, copies, orient, collate: !!opts.collate, duplex: !!opts.duplex };
 }
 
 function drawCutLines(page, sheetW, sheetH, grid) {
@@ -92,7 +93,13 @@ async function layout(items, rawOpts) {
     const embedded = await out.embedPdf(src, indices);
     const entries = indices.map((index, i) => ({ page: embedded[i], geometry: pageGeometry(src.getPage(index)) }));
     if (opts.collate) {
-      for (let n = 0; n < opts.copies; n += 1) entries.forEach((entry) => queue.push(entry));
+      for (let n = 0; n < opts.copies; n += 1) {
+        entries.forEach((entry) => queue.push(entry));
+        // Dubbelzijdig met een oneven aantal pagina's (alleen 1 vak per vel): lege achterkant.
+        if (opts.duplex && perSheet === 1 && entries.length % 2 === 1 && n < opts.copies - 1) {
+          queue.push({ blank: true, geometry: entries[entries.length - 1].geometry });
+        }
+      }
     } else {
       entries.forEach((entry) => { for (let n = 0; n < opts.copies; n += 1) queue.push(entry); });
     }
@@ -113,6 +120,7 @@ async function layout(items, rawOpts) {
       sheet = out.addPage([sheetW, sheetH]);
       if (perSheet > 1) drawCutLines(sheet, sheetW, sheetH, grid);
     }
+    if (entry.blank) return;
     const col = slot % grid.cols;
     const row = Math.floor(slot / grid.cols);
     const cellX = col * cellW;

@@ -94,6 +94,13 @@
     const fitPapers = !source.html && stationInfo && Array.isArray(stationInfo.printFit) ? stationInfo.printFit : [];
     // Aantal exemplaren: stations met "printCopies".
     const copiesOn = fitPapers.length > 0 && !!stationInfo.printCopies;
+    // Direct printen via de printmappen op de kiosk-pc (stations met "hotFolderPrint"):
+    // de klant kiest ook zwart-wit/kleur en enkel-/dubbelzijdig, en "Printen" downloadt
+    // de printklare PDF. Het printscript op de pc print hem met precies die instellingen.
+    const hotFolder = fitPapers.length > 0 && !!stationInfo.hotFolderPrint;
+    Object.assign(text, en
+      ? { color: 'Colour', bw: 'Black & white', colour: 'Colour', sides: 'Sides', simplex: 'Single-sided', duplex: 'Double-sided', sending: 'Your print is on its way to the printer…', sent: 'Sent to the printer. Collect your print at the printer.', sendFailed: 'Sending to the printer failed. Please try again or ask staff.' }
+      : { color: 'Kleur', bw: 'Zwart-wit', colour: 'Kleur', sides: 'Zijden', simplex: 'Enkelzijdig', duplex: 'Dubbelzijdig', sending: 'Je print gaat naar de printer…', sent: 'Verstuurd naar de printer. Je print ligt zo bij de printer.', sendFailed: 'Versturen naar de printer lukte niet. Probeer het opnieuw of vraag het personeel.' });
 
     const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
@@ -117,6 +124,7 @@
         + '#fdp-print-confirm .fdp-pc__label{font-size:1.05rem;font-weight:800;color:#18181b;margin-right:4px}'
         + '#fdp-print-confirm .fdp-pc__chip{min-height:56px;padding:0 24px;border-radius:999px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.1rem;font-weight:700;cursor:pointer}'
         + '#fdp-print-confirm .fdp-pc__chip[aria-pressed="true"]{background:#18181b;border-color:#18181b;color:#fff}'
+        + '#fdp-print-confirm .fdp-pc__chip:disabled{opacity:.35;cursor:not-allowed}'
         + '#fdp-print-confirm .fdp-pc__note{font-size:1rem;font-weight:600;color:#52525b}'
         + '#fdp-print-confirm .fdp-pc__gap{width:18px}'
         + '#fdp-print-confirm .fdp-pc__step{width:56px;height:56px;border-radius:999px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.7rem;font-weight:800;line-height:1;cursor:pointer}'
@@ -133,7 +141,7 @@
       + '<div class="fdp-pc__head"><h2 class="fdp-pc__title"></h2><p class="fdp-pc__sub"></p></div>'
       + (fitPapers.length
         ? '<div class="fdp-pc__opts"><span class="fdp-pc__label"></span>'
-          + '<button type="button" class="fdp-pc__chip" data-fit="" aria-pressed="true"></button>'
+          + (hotFolder ? '' : '<button type="button" class="fdp-pc__chip" data-fit="" aria-pressed="true"></button>')
           + fitPapers.map(function (paper) { return '<button type="button" class="fdp-pc__chip" data-fit="' + paper + '" aria-pressed="false"></button>'; }).join('')
           + (copiesOn
             ? '<span class="fdp-pc__gap"></span><span class="fdp-pc__label" data-copies-label></span>'
@@ -142,6 +150,14 @@
               + '<button type="button" class="fdp-pc__step" data-copies="1">+</button>'
             : '')
           + '<span class="fdp-pc__note" aria-live="polite"></span></div>'
+          + (hotFolder
+            ? '<div class="fdp-pc__opts"><span class="fdp-pc__label" data-color-label></span>'
+              + '<button type="button" class="fdp-pc__chip" data-color="zw" aria-pressed="true"></button>'
+              + '<button type="button" class="fdp-pc__chip" data-color="kl" aria-pressed="false"></button>'
+              + '<span class="fdp-pc__gap"></span><span class="fdp-pc__label" data-sides-label></span>'
+              + '<button type="button" class="fdp-pc__chip" data-sides="1" aria-pressed="true"></button>'
+              + '<button type="button" class="fdp-pc__chip" data-sides="2" aria-pressed="false"></button></div>'
+            : '')
         : '')
       + '<iframe class="fdp-pc__frame" title="print"></iframe>'
       + '<div class="fdp-pc__bar">'
@@ -182,8 +198,13 @@
     }
 
     const maxCopies = 99;
-    let chosenPaper = '';
+    let chosenPaper = hotFolder ? (fitPapers.indexOf('a4') !== -1 ? 'a4' : fitPapers[0]) : '';
     let chosenCopies = 1;
+    let chosenColor = 'zw';
+    let chosenSides = 1;
+    let currentUrl = source.url; // wat nu in het voorbeeld staat (en dus geprint wordt)
+    // Dubbelzijdig alleen op A4 (zo zijn de printmappen ingericht).
+    function duplexAllowed() { return chosenPaper === 'a4'; }
     let fitTimer = null;
     function showChoice() {
       markChoice(chosenPaper);
@@ -193,6 +214,42 @@
       const plus = overlay.querySelector('[data-copies="1"]');
       if (minus) minus.disabled = chosenCopies <= 1;
       if (plus) plus.disabled = chosenCopies >= maxCopies;
+      if (hotFolder) {
+        if (!duplexAllowed()) chosenSides = 1;
+        overlay.querySelectorAll('[data-color]').forEach(function (chip) {
+          chip.setAttribute('aria-pressed', chip.getAttribute('data-color') === chosenColor ? 'true' : 'false');
+        });
+        overlay.querySelectorAll('[data-sides]').forEach(function (chip) {
+          chip.setAttribute('aria-pressed', Number(chip.getAttribute('data-sides')) === chosenSides ? 'true' : 'false');
+          if (chip.getAttribute('data-sides') === '2') chip.disabled = !duplexAllowed();
+        });
+      }
+    }
+
+    // Printmap op de kiosk-pc, bijv. ZW_A4_Dubbelzijdig (zie tools/direct-printen).
+    function hotFolderProfile() {
+      return (chosenColor === 'kl' ? 'KL' : 'ZW') + '_' + (chosenPaper === 'a3' ? 'A3' : 'A4') + '_'
+        + (chosenSides === 2 && duplexAllowed() ? 'Dubbelzijdig' : 'Enkelzijdig');
+    }
+
+    async function sendToHotFolder() {
+      const response = await fetch(currentUrl);
+      if (!response.ok) throw new Error('Status ' + response.status);
+      const blob = await response.blob();
+      const now = new Date();
+      const pad = function (n, size) { return String(n).padStart(size || 2, '0'); };
+      const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-'
+        + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '-' + pad(now.getMilliseconds(), 3);
+      const name = 'FDP__' + hotFolderProfile() + '__' + config.folderName + '__' + stamp + '.pdf';
+      const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     }
 
     // Formaat en aantal zitten in de PDF zelf: wat de klant ziet is wat er uit de printer komt.
@@ -201,15 +258,17 @@
       const request = ++fitRequest;
       const paper = chosenPaper;
       const copies = chosenCopies;
+      const duplex = hotFolder && chosenSides === 2 && duplexAllowed();
       note.textContent = '';
-      if (!paper && copies === 1) return showUrl(source.url);
-      const key = (paper || 'original') + ':' + copies;
+      if (!paper && copies === 1) { currentUrl = source.url; return showUrl(source.url); }
+      const key = (paper || 'original') + ':' + copies + (duplex ? ':duplex' : '');
+      if (fitUrls[key]) currentUrl = fitUrls[key];
       if (fitUrls[key]) return showUrl(fitUrls[key]);
       printButton.disabled = true;
       note.textContent = text.busy;
       try {
         const original = await (await fetch(source.url)).blob();
-        const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?paper=' + (paper || 'original') + '&copies=' + copies, {
+        const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?paper=' + (paper || 'original') + '&copies=' + copies + (duplex ? '&duplex=1' : ''), {
           method: 'POST',
           headers: { 'Content-Type': 'application/pdf' },
           body: original
@@ -219,12 +278,14 @@
         fitUrls[key] = URL.createObjectURL(new Blob([fitted], { type: 'application/pdf' }));
         if (request !== fitRequest || finished) return;
         note.textContent = '';
+        currentUrl = fitUrls[key];
         showUrl(fitUrls[key]);
       } catch (error) {
         console.error('Fit error:', error);
         if (request !== fitRequest || finished) return;
-        chosenPaper = '';
+        if (!hotFolder) chosenPaper = '';
         chosenCopies = 1;
+        currentUrl = source.url;
         showChoice();
         note.textContent = text.failed;
         showUrl(source.url);
@@ -252,6 +313,14 @@
         const paper = chip.getAttribute('data-fit');
         chip.textContent = paper ? text.fit + paper.toUpperCase() : text.original;
       });
+      if (hotFolder) {
+        overlay.querySelector('[data-color-label]').textContent = text.color;
+        overlay.querySelector('[data-color="zw"]').textContent = text.bw;
+        overlay.querySelector('[data-color="kl"]').textContent = text.colour;
+        overlay.querySelector('[data-sides-label]').textContent = text.sides;
+        overlay.querySelector('[data-sides="1"]').textContent = text.simplex;
+        overlay.querySelector('[data-sides="2"]').textContent = text.duplex;
+      }
       if (copiesOn) {
         overlay.querySelector('[data-copies-label]').textContent = text.copies;
         overlay.querySelector('[data-copies="-1"]').setAttribute('aria-label', text.fewer);
@@ -273,6 +342,21 @@
           chooseFit(fitChip.getAttribute('data-fit'));
           return;
         }
+        const colorChip = event.target && event.target.closest ? event.target.closest('[data-color]') : null;
+        if (colorChip && !finished) {
+          chosenColor = colorChip.getAttribute('data-color');
+          showChoice();
+          return;
+        }
+        const sidesChip = event.target && event.target.closest ? event.target.closest('[data-sides]') : null;
+        if (sidesChip && !finished) {
+          if (!sidesChip.disabled) {
+            chosenSides = Number(sidesChip.getAttribute('data-sides'));
+            showChoice();
+            applyChoice(); // dubbelzijdig: lege achterkant tussen exemplaren
+          }
+          return;
+        }
         const stepButton = event.target && event.target.closest ? event.target.closest('[data-copies]') : null;
         if (stepButton && !finished) {
           if (!stepButton.disabled) stepCopies(Number(stepButton.getAttribute('data-copies')));
@@ -283,6 +367,23 @@
           finished = true;
           close();
           resolve(false);
+          return;
+        }
+        if (action === 'print' && !printButton.disabled && hotFolder) {
+          finished = true;
+          printButton.disabled = true;
+          note.textContent = text.sending;
+          sendToHotFolder().then(function () {
+            window.dispatchEvent(new CustomEvent('fdp:printed', { detail: { profile: hotFolderProfile(), copies: chosenCopies } }));
+            note.textContent = text.sent;
+            printButton.textContent = text.sent;
+            setTimeout(function () { close(); resolve(true); }, 2200);
+          }).catch(function (error) {
+            console.error('Hot folder print error:', error);
+            finished = false;
+            note.textContent = text.sendFailed;
+            printButton.disabled = false;
+          });
           return;
         }
         if (action === 'print' && !printButton.disabled) {
@@ -305,6 +406,8 @@
 
       if (source.html) {
         frame.srcdoc = source.html;
+      } else if (hotFolder) {
+        applyChoice(); // meteen passend op A4 (de printmappen zijn per papierformaat)
       } else {
         showUrl(source.url);
       }
