@@ -449,7 +449,13 @@
         + '#fdp-hot .h-page[aria-pressed="true"] b{color:#047857}'
         + '#fdp-hot .h-page[aria-pressed="true"]::after{content:"\\2713";position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:999px;background:#059669;color:#fff;font-size:1.4rem;font-weight:800;display:flex;align-items:center;justify-content:center}'
         + '#fdp-hot .h-page .h-ph{width:150px;height:200px;background:#fff}'
-        + '@media (max-width:900px){#fdp-hot .h-body{flex-direction:column}#fdp-hot .h-opts{width:auto;max-height:50%}}';
+        + '@media (max-width:900px){#fdp-hot .h-body{flex-direction:column}#fdp-hot .h-opts{width:auto;max-height:50%}}'
+        // Lage schermen (bijv. 1024x768 of 1366x768): alles compacter, zodat de basis zonder scrollen past.
+        + '@media (max-height:860px){#fdp-hot .h-head{padding:10px 22px 2px}#fdp-hot .h-title{font-size:1.5rem}#fdp-hot .h-sub{font-size:1rem}'
+        + '#fdp-hot .h-body{padding-top:6px}#fdp-hot .h-row{margin-bottom:10px}#fdp-hot .h-label{margin-bottom:5px;font-size:1rem}'
+        + '#fdp-hot .h-chip{min-height:60px;font-size:1.1rem}#fdp-hot .h-btn{width:60px;height:60px;font-size:1.8rem}#fdp-hot .h-num{font-size:1.7rem}'
+        + '#fdp-hot .h-toggle{min-height:54px;margin-bottom:10px}#fdp-hot .h-bar{padding:10px 22px 14px}#fdp-hot .h-big{min-height:66px;min-width:180px;font-size:1.25rem}'
+        + '#fdp-hot .h-sum{font-size:1.2rem}#fdp-hot .h-chip i{width:24px;height:24px}}';
       document.head.appendChild(style);
     }
 
@@ -589,6 +595,16 @@
         return showUrl(cache[query].url);
       }
       printButton.disabled = true;
+      if (fixed && fixed.build) {
+        // Vel uit Impose: de PDF wordt hier gemaakt, zonder de server (sneller).
+        const local = fixed.build(state.copies);
+        cache[query] = { url: URL.createObjectURL(local), info: { sides: state.copies, sheets: state.copies } };
+        totalPages = 1;
+        lastInfo = cache[query].info;
+        note.textContent = '';
+        render();
+        return showUrl(cache[query].url);
+      }
       note.textContent = text.busy;
       try {
         const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?' + query, {
@@ -1148,7 +1164,7 @@
     return [
       '<svg viewBox="0 0 24 24" aria-hidden="true" class="block h-full w-full" fill="none">',
       '<path d="M12 2.75c-5.1 0-9.25 4.03-9.25 8.98 0 1.71.49 3.38 1.42 4.83L3.1 21.25l4.9-1.56a9.43 9.43 0 0 0 4 .88c5.1 0 9.25-4.03 9.25-8.98s-4.15-8.84-9.25-8.84Z" fill="#25D366"/>',
-      '<path d="M8.6 7.95c-.22-.5-.46-.51-.67-.52h-.57c-.2 0-.52.08-.79.37-.27.3-1.04 1-1.04 2.44s1.07 2.82 1.22 3.02c.15.2 2.07 3.26 5.1 4.44 2.52.98 3.04.79 3.59.74.55-.05 1.78-.72 2.03-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35-.3-.15-1.78-.9-2.06-1-.27-.1-.47-.15-.67.15-.2.3-.77 1- .95 1.2-.17.2-.35.22-.65.07-.3-.15-1.28-.46-2.43-1.47-.9-.8-1.5-1.77-1.67-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.66-1.64-.91-2.24Z" fill="#ffffff"/>',
+      '<path d="M8.6 7.95c-.22-.5-.46-.51-.67-.52h-.57c-.2 0-.52.08-.79.37-.27.3-1.04 1-1.04 2.44s1.07 2.82 1.22 3.02c.15.2 2.07 3.26 5.1 4.44 2.52.98 3.04.79 3.59.74.55-.05 1.78-.72 2.03-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35-.3-.15-1.78-.9-2.06-1-.27-.1-.47-.15-.67.15-.2.3-.77 1-.95 1.2-.17.2-.35.22-.65.07-.3-.15-1.28-.46-2.43-1.47-.9-.8-1.5-1.77-1.67-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.66-1.64-.91-2.24Z" fill="#ffffff"/>',
       '</svg>'
     ].join('');
   }
@@ -1969,7 +1985,8 @@
     }
 
     // Eén JPEG als PDF-pagina (zonder extra bibliotheek).
-    function jpegToPdf(jpeg, pxW, pxH, ptW, ptH) {
+    function jpegToPdf(jpeg, pxW, pxH, ptW, ptH, pageCount) {
+      const pages = Math.max(1, Math.min(99, Number(pageCount) || 1));
       const enc = new TextEncoder();
       const chunks = [];
       const offsets = [];
@@ -1985,17 +2002,23 @@
       const content = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q';
       add('%PDF-1.4\n');
       obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-      obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-      obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+      // Pagina's: object 6, 7, ... (allemaal hetzelfde vel, de afbeelding staat er één keer in).
+      const kids = [];
+      for (let i = 0; i < pages; i += 1) kids.push((6 + i) + ' 0 R');
+      obj(2, '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + pages + ' >>');
       offsets[4] = length;
       add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>\nstream\n');
       add(jpeg);
       add('\nendstream\nendobj\n');
       obj(5, '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream');
+      for (let i = 0; i < pages; i += 1) {
+        obj(6 + i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+      }
+      const total = 6 + pages;
       const xref = length;
-      let table = 'xref\n0 6\n0000000000 65535 f \n';
-      for (let n = 1; n <= 5; n += 1) table += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
-      add(table + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+      let table = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+      for (let n = 1; n < total; n += 1) table += String(offsets[n] || 0).padStart(10, '0') + (offsets[n] ? ' 00000 n \n' : ' 65535 f \n');
+      add(table + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
       return new Blob(chunks, { type: 'application/pdf' });
     }
 
@@ -2061,17 +2084,20 @@
       const jpegBlob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.92); });
       const jpeg = new Uint8Array(await jpegBlob.arrayBuffer());
       const ptPerMm = 72 / 25.4;
-      return jpegToPdf(jpeg, canvas.width, canvas.height, sheetW * ptPerMm, sheetH * ptPerMm);
+      // Geeft een functie terug: aantal exemplaren -> PDF (zonder de server, dus direct).
+      return function (copies) {
+        return jpegToPdf(jpeg, canvas.width, canvas.height, sheetW * ptPerMm, sheetH * ptPerMm, copies);
+      };
     }
 
     function printImpositionLayout(layout) {
       // Direct printen (hotFolderPrint): als PDF door "Controleer je print" en de printmappen.
       if (hotFolderOn({ url: layout.imageUrl })) {
-        return renderImpositionPdf(layout).then(function (pdf) {
+        return renderImpositionPdf(layout).then(function (build) {
           return printHotFolder({
-            url: URL.createObjectURL(pdf),
+            url: URL.createObjectURL(build(1)),
             revoke: true,
-            fixed: { paper: layout.paperSize === 'A3' ? 'a3' : 'a4', copies: layout.copies }
+            fixed: { paper: layout.paperSize === 'A3' ? 'a3' : 'a4', copies: layout.copies, build: build }
           });
         }).catch(function (error) {
           console.error('Impose to PDF error:', error);
@@ -2121,7 +2147,10 @@
     }
 
     const impositionLayout = resolveImpositionSettings(encodedFileName);
-    if (impositionLayout) {
+    // Direct printen: Impose alleen als de klant het zelf heeft toegepast. Anders is een
+    // foto gewoon een bestand en kiest de klant formaat en passend/ware grootte.
+    const imposeApplied = !!(window.FDPImpositionSettings && window.FDPImpositionSettings.applied);
+    if (impositionLayout && (imposeApplied || !hotFolderOn({ url: impositionLayout.imageUrl }))) {
       return printImpositionLayout(impositionLayout);
     }
 
