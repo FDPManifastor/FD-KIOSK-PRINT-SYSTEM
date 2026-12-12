@@ -7,6 +7,7 @@ const archiver = require('archiver');
 const PDFKitDocument = require('pdfkit');
 const office = require('./office');
 const pdfLayout = require('./pdf-layout');
+const pdfImage = require('./pdf-image');
 const setupAnalytics = require('./analytics');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
@@ -1132,6 +1133,27 @@ app.get('/text-preview/:folder/:filename', (req, res) => {
 
   const content = fs.readFileSync(file.filePath, 'utf8').slice(0, 5000);
   res.type('text/plain').send(content || '(Leeg bestand)');
+});
+
+// Eerste pagina van een PDF als JPEG, voor Impose (foto aangeleverd als PDF).
+// Adres: /pdf-image/<station>/<bestand.pdf>.jpg  (alleen stations met hotFolderPrint)
+app.get('/pdf-image/:folder/:filename', async (req, res) => {
+  const { folder } = req.params;
+  if (!isValidFolder(folder) || !hotFolderPrintFor(folder)) return res.status(404).send('Not available');
+  const pdfName = String(req.params.filename).replace(/\.jpg$/i, '');
+  if (path.extname(pdfName).toLowerCase() !== '.pdf') return res.status(415).send('Only PDF');
+  const file = sanitizeAndResolveFilePath(folder, pdfName);
+  if (!file) return res.status(404).send('File not found');
+  try {
+    const stat = fs.statSync(file.resolvedPath);
+    const jpeg = await pdfImage.firstPageJpeg(fs.readFileSync(file.resolvedPath), file.resolvedPath + '|' + stat.mtimeMs + '|' + stat.size);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(jpeg);
+  } catch (error) {
+    console.error('pdf-image error:', error.message);
+    return res.status(422).send('Could not render PDF');
+  }
 });
 
 app.get('/render-pdf/:folder/:filename', async (req, res) => {

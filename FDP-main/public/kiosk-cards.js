@@ -226,6 +226,10 @@
   function station() { return timer && timer.getStation ? timer.getStation() : null; }
   function officeOn() { const s = station(); return !!(s && s.office); }
   function labelsOn() { const s = station(); return !!(s && s.labelTools); }
+  // Direct printen (hotFolderPrint): formaat, per vel en aantal zitten in het printscherm.
+  // "Formaat" is dan overal Impose: ook voor een PDF van één pagina (vaak een foto).
+  function hotOn() { const s = station(); return !!(s && s.hotFolderPrint); }
+  function pdfPages(name) { const i = pdfInfo.get(name); return i && i !== 'loading' ? (i.pages || 0) : 0; }
   function kindOf(name) {
     if (officeRe.test(name)) return 'word';
     if (pdfRe.test(name)) return 'pdf';
@@ -239,7 +243,7 @@
   // ------------------------------------------------------------------ PDF-info (labels herkennen)
   const pdfInfo = new Map(); // naam -> {small, ...} | 'loading'
   function loadPdfInfo(name) {
-    if (!labelsOn() || pdfInfo.has(name)) return;
+    if (!(labelsOn() || hotOn()) || pdfInfo.has(name)) return;
     pdfInfo.set(name, 'loading');
     fetch('/pdf-info/' + encodeURIComponent(folder) + '/' + encodeURIComponent(name), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -292,7 +296,9 @@
     const kind = kindOf(name);
     let middle = '';
     if (kind === 'word' && officeOn()) middle = '<button type="button" class="fdp-act__btn fdp-act__btn--edit" data-office="edit">' + t('edit') + '</button>';
-    if (kind === 'pdf' && labelsOn()) middle = '<button type="button" class="fdp-act__btn fdp-act__btn--format" data-ui="format">' + t('format') + '</button>';
+    if (kind === 'pdf' && hotOn()) {
+      if (pdfPages(name) === 1) middle = '<button type="button" class="fdp-act__btn fdp-act__btn--format" data-ui="impose">' + t('format') + '</button>';
+    } else if (kind === 'pdf' && labelsOn()) middle = '<button type="button" class="fdp-act__btn fdp-act__btn--format" data-ui="format">' + t('format') + '</button>';
     if (kind === 'image') middle = '<button type="button" class="fdp-act__btn fdp-act__btn--format" data-ui="impose">' + t('format') + '</button>';
     return '<button type="button" class="fdp-act__print" data-ui="print">' + icon.print + '<span>' + t('print') + '</span></button>'
       + '<div class="fdp-act__row"><button type="button" class="fdp-act__btn" data-ui="view">' + t('view') + '</button>' + middle
@@ -301,7 +307,7 @@
 
   function decorateCard(li) {
     const name = li.getAttribute('data-file-name');
-    const key = lang() + '|' + officeOn() + '|' + labelsOn();
+    const key = lang() + '|' + officeOn() + '|' + labelsOn() + '|' + hotOn() + '|' + pdfPages(name);
     let box = li.querySelector(':scope > .fdp-act');
     if (!box || box.getAttribute('data-key') !== key) {
       if (box) box.remove();

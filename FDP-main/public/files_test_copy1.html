@@ -926,6 +926,16 @@
      const fileName = decodeFileName(encodedFileName);
      const isImage = isPreviewableImageFileName(fileName);
 
+     // Direct printen: een PDF (bijv. een foto als PDF) wordt in Impose de eerste pagina als afbeelding.
+     const stationInfo = window.FDPStationTimer && window.FDPStationTimer.getStation ? window.FDPStationTimer.getStation() : null;
+     const config = window.FDPFilesPageConfig || {};
+     if (!isImage && stationInfo && stationInfo.hotFolderPrint && getFileExtension(fileName) === 'pdf' && config.folderName) {
+      return {
+       url: '/pdf-image/' + config.folderName + '/' + encodedFileName + '.jpg' + getAccessQuery(),
+       mode: 'image'
+      };
+     }
+
      return {
       url: isImage ? buildPreviewUrl(encodedFileName) : buildRenderPdfUrl(encodedFileName),
       mode: isImage ? 'image' : 'pdf'
