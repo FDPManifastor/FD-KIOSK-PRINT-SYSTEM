@@ -45,6 +45,7 @@
    <h1>Admin</h1>
    <p>Downloads, updates en status van de kiosk-pc's</p>
    <a id="back" href="/">&larr; Terug naar de monitor</a>
+   <a id="logout" href="#" style="display:none">Uitloggen</a>
   </header>
   <main>
    <!-- 1. Downloads -->
@@ -109,6 +110,7 @@
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
     document.getElementById('back').href = base;
+    if (A.passwordOn) { var lo = document.getElementById('logout'); lo.href = base + '/logout'; lo.style.display = 'inline-block'; }
     document.getElementById('version').textContent = A.version ? 'versie ' + A.version : '';
     document.getElementById('dl-install').href = base + '/download/FD-Kiosk-installatie.zip';
     document.getElementById('dl-update').href = base + '/download/FD-Kiosk-update.zip';

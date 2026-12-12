@@ -1757,9 +1757,88 @@ function sendStartPage(req, res) { return sendOverview(res, { key: '', role: 'op
 app.get('/', sendStartPage);
 app.get('/index.html', sendStartPage);
 
-app.get('/beheer/:key', (req, res) => {
+// ---------------------------------------------------------------------------
+// Wachtwoord voor de beheerpagina's (/beheer/<sleutel>, Admin, downloads, Alle
+// bestanden). Staat aan zodra OWNER_PASSWORD in Render is ingesteld. Na inloggen
+// blijft de browser 12 uur ingelogd (cookie, alleen voor /beheer).
+// ---------------------------------------------------------------------------
+const ownerSessionMs = 12 * 60 * 60 * 1000;
+const loginFailures = new Map(); // ip -> { count, until }
+
+function ownerPassword() { return (process.env.OWNER_PASSWORD || '').trim(); }
+
+function ownerCookieSignature(expires) {
+  return crypto.createHmac('sha256', accessKeys.owner + '|' + ownerPassword()).update(String(expires)).digest('base64url');
+}
+
+function readCookie(req, name) {
+  const header = String(req.headers.cookie || '');
+  const part = header.split(';').map((c) => c.trim()).find((c) => c.startsWith(name + '='));
+  return part ? decodeURIComponent(part.slice(name.length + 1)) : '';
+}
+
+function hasOwnerSession(req) {
+  if (!ownerPassword()) return true; // geen wachtwoord ingesteld: open zoals voorheen
+  const [expires, signature] = readCookie(req, 'fdp_beheer').split('.');
+  if (!expires || !signature || Number(expires) < Date.now()) return false;
+  return sameSecret(signature, ownerCookieSignature(expires));
+}
+
+function sendOwnerLogin(res, key, message) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.status(message ? 401 : 200).send('<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="robots" content="noindex, nofollow"><title>Beheer - inloggen</title>'
+    + '<style>body{margin:0;font-family:system-ui,sans-serif;background:#f4f4f5;display:flex;min-height:100vh;align-items:center;justify-content:center}'
+    + 'form{background:#fff;padding:28px;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.08);width:min(380px,92vw)}'
+    + 'h1{margin:0 0 4px;color:#dc2626;font-size:1.5rem}p{margin:0 0 16px;color:#71717a}'
+    + 'input{width:100%;box-sizing:border-box;font-size:1.1rem;padding:12px;border:2px solid #e4e4e7;border-radius:12px;margin-bottom:12px}'
+    + 'button{width:100%;font-size:1.1rem;font-weight:800;padding:12px;border:0;border-radius:12px;background:#dc2626;color:#fff;cursor:pointer}'
+    + '.err{color:#b91c1c;font-weight:700;margin:0 0 12px}</style></head><body>'
+    + '<form method="post" action="/beheer/' + encodeURIComponent(key) + '/login">'
+    + '<h1>FD Printing Center</h1><p>Beheer - vul het wachtwoord in.</p>'
+    + (message ? '<p class="err">' + message + '</p>' : '')
+    + '<input type="password" name="password" autocomplete="current-password" autofocus required placeholder="Wachtwoord">'
+    + '<button type="submit">Inloggen</button></form></body></html>');
+}
+
+// Controleert sleutel + wachtwoord. Geeft false terug als er al geantwoord is.
+function requireOwnerPage(req, res) {
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') { sendInvalidLink(res); return false; }
+  if (!hasOwnerSession(req)) { sendOwnerLogin(res, req.params.key, ''); return false; }
+  return true;
+}
+
+app.post('/beheer/:key/login', express.urlencoded({ extended: false, limit: '4kb' }), (req, res) => {
   const access = accessForKey(req.params.key);
   if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  if (!ownerPassword()) return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+  const ip = String(req.get('x-forwarded-for') || req.ip || 'onbekend').split(',')[0].trim();
+  const failure = loginFailures.get(ip);
+  if (failure && failure.until > Date.now()) return sendOwnerLogin(res, req.params.key, 'Te vaak fout. Probeer het over een minuut opnieuw.');
+  const password = String((req.body && req.body.password) || '');
+  if (!sameSecret(password, ownerPassword())) {
+    const count = (failure ? failure.count : 0) + 1;
+    loginFailures.set(ip, { count, until: count >= 5 ? Date.now() + 60 * 1000 : 0 });
+    return sendOwnerLogin(res, req.params.key, 'Onjuist wachtwoord.');
+  }
+  loginFailures.delete(ip);
+  const expires = Date.now() + ownerSessionMs;
+  const secure = req.secure || req.get('x-forwarded-proto') === 'https';
+  res.setHeader('Set-Cookie', 'fdp_beheer=' + expires + '.' + ownerCookieSignature(expires)
+    + '; Path=/beheer; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(ownerSessionMs / 1000) + (secure ? '; Secure' : ''));
+  return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+});
+
+app.get('/beheer/:key/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'fdp_beheer=; Path=/beheer; HttpOnly; SameSite=Lax; Max-Age=0');
+  return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+});
+
+app.get('/beheer/:key', (req, res) => {
+  if (!requireOwnerPage(req, res)) return;
   return sendOverview(res, {
     key: req.params.key,
     role: 'owner',
@@ -2179,8 +2258,7 @@ function sendAdminPackage(res, name) {
 }
 
 app.get('/beheer/:key/admin', (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  if (!requireOwnerPage(req, res)) return;
   let html;
   try {
     html = fs.readFileSync(adminTemplatePath, 'utf8');
@@ -2190,6 +2268,7 @@ app.get('/beheer/:key/admin', (req, res) => {
   const config = {
     key: req.params.key,
     printerKey: accessKeys.printer,
+    passwordOn: !!ownerPassword(),
     version: latestVersion(),
     releases: readReleases(),
     packages: Object.keys(adminPackages),
@@ -2208,8 +2287,7 @@ app.get('/beheer/:key/admin', (req, res) => {
 });
 
 app.get('/beheer/:key/download/:name', (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  if (!requireOwnerPage(req, res)) return;
   if (!Object.prototype.hasOwnProperty.call(adminPackages, req.params.name)) return res.status(404).send('Onbekend pakket.');
   try {
     return sendAdminPackage(res, req.params.name);
@@ -2225,8 +2303,7 @@ app.get('/browser', (req, res) => {
 });
 
 app.get('/beheer/:key/bestanden', (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  if (!requireOwnerPage(req, res)) return;
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');
