@@ -94,6 +94,10 @@ const fileOwners = new Map();
 const accessLinks = new Map();
 const activeSessionOwners = new Map();
 
+// pdf.js (pagina-miniaturen in "Kies pagina's" bij direct printen).
+app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build'), {
+  setHeaders: (res, filePath) => { if (filePath.endsWith('.mjs')) res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); }
+}));
 app.use(express.static(publicDir));
 
 app.get('/qr', async (req, res) => {

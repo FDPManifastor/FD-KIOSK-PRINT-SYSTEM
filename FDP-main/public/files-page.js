@@ -333,27 +333,39 @@
   function printHotFolder(source) {
     const en = typeof currentLanguage !== 'undefined' && currentLanguage === 'en';
     const text = en ? {
-      title: 'Check your print', sub: 'Choose your settings. The preview shows exactly what will be printed.',
+      title: 'Check your print', sub: 'Choose your settings and press Print.',
       color: 'Colour', bw: 'Black & white', colour: 'Colour',
-      paper: 'Paper size', scale: 'Size on the page', fit: 'Fit to page', actual: 'Actual size',
-      perSheet: 'Pages per sheet', sides: 'Sides', simplex: 'Single-sided', duplex: 'Double-sided', duplexA3: 'Double-sided only on A4',
-      pages: 'Pages', allPages: 'All', choosePages: 'Choose pages', from: 'From', to: 'to',
+      paper: 'Paper size', scale: 'Size', fit: 'Fit to page', actual: 'Actual size',
+      sides: 'Sides', simplex: 'Single-sided', duplex: 'Double-sided', duplexA3: 'Double-sided only on A4',
       copies: 'Copies', fewer: 'Fewer', more: 'More',
+      moreSettings: 'More settings', lessSettings: 'Fewer settings',
+      pages: 'Pages', allPages: 'All pages', choosePages: 'Choose pages',
+      perSheet: 'Pages per sheet',
+      pickTitle: 'Which pages do you want to print?', pickSub: 'Tap a page to select or deselect it.',
+      pickAll: 'Select all', pickNone: 'Clear', pickDone: 'Done', pickLoading: 'Loading pages…',
+      pickFailed: 'The pages could not be shown.',
+      pageN: function (n) { return 'Page ' + n; },
+      chosen: function (list, total) { return list.length === total ? 'All pages' : (list.length === 1 ? 'Page ' : 'Pages ') + list.join(', '); },
       busy: 'Preparing preview…', failed: 'The preview could not be prepared. Try another setting or ask staff.',
-      summaryPages: function (n) { return n === 1 ? '1 page' : n + ' pages'; },
-      summarySheets: function (n) { return n === 1 ? '1 sheet of paper' : n + ' sheets of paper'; },
+      summary: function (pages, sheets) { return (pages === 1 ? '1 page' : pages + ' pages') + ' on ' + (sheets === 1 ? '1 sheet' : sheets + ' sheets'); },
       print: 'Print', cancel: 'Cancel', sending: 'Sending to the printer…', sentShort: 'Sent ✓',
       sent: 'Sent to the printer. Collect your print at the printer.', sendFailed: 'Sending to the printer failed. Please try again or ask staff.'
     } : {
-      title: 'Controleer je print', sub: 'Kies je instellingen. Het voorbeeld laat precies zien wat er geprint wordt.',
+      title: 'Controleer je print', sub: 'Kies je instellingen en druk op Printen.',
       color: 'Kleur', bw: 'Zwart-wit', colour: 'Kleur',
-      paper: 'Papierformaat', scale: 'Grootte op het papier', fit: 'Passend', actual: 'Ware grootte',
-      perSheet: "Pagina's per vel", sides: 'Zijden', simplex: 'Enkelzijdig', duplex: 'Dubbelzijdig', duplexA3: 'Dubbelzijdig alleen op A4',
-      pages: "Pagina's", allPages: 'Alle', choosePages: "Kies pagina's", from: 'Van', to: 't/m',
+      paper: 'Formaat', scale: 'Grootte', fit: 'Passend', actual: 'Ware grootte',
+      sides: 'Zijden', simplex: 'Enkelzijdig', duplex: 'Dubbelzijdig', duplexA3: 'Dubbelzijdig alleen op A4',
       copies: 'Aantal', fewer: 'Minder', more: 'Meer',
+      moreSettings: 'Meer instellingen', lessSettings: 'Minder instellingen',
+      pages: "Pagina's", allPages: "Alle pagina's", choosePages: "Kies pagina's",
+      perSheet: "Pagina's per vel",
+      pickTitle: "Welke pagina's wil je printen?", pickSub: 'Tik op een pagina om hem aan of uit te zetten.',
+      pickAll: 'Alles kiezen', pickNone: 'Niets', pickDone: 'Klaar', pickLoading: "Pagina's laden…",
+      pickFailed: "De pagina's konden niet getoond worden.",
+      pageN: function (n) { return 'Pagina ' + n; },
+      chosen: function (list, total) { return list.length === total ? "Alle pagina's" : (list.length === 1 ? 'Pagina ' : "Pagina's ") + list.join(', '); },
       busy: 'Voorbeeld wordt gemaakt…', failed: 'Het voorbeeld lukte niet. Kies een andere instelling of vraag het personeel.',
-      summaryPages: function (n) { return n === 1 ? '1 pagina' : n + " pagina's"; },
-      summarySheets: function (n) { return n === 1 ? '1 vel papier' : n + ' vellen papier'; },
+      summary: function (pages, sheets) { return (pages === 1 ? '1 pagina' : pages + " pagina's") + ' op ' + (sheets === 1 ? '1 vel' : sheets + ' vellen'); },
       print: 'Printen', cancel: 'Annuleren', sending: 'Je print gaat naar de printer…', sentShort: 'Verstuurd ✓',
       sent: 'Verstuurd naar de printer. Je print ligt zo bij de printer.', sendFailed: 'Versturen naar de printer lukte niet. Probeer het opnieuw of vraag het personeel.'
     };
@@ -364,7 +376,7 @@
     const maxCopies = 99;
     const state = {
       color: 'zw', paper: papers.indexOf('a4') !== -1 ? 'a4' : papers[0], scale: 'fit', perSheet: 1,
-      sides: 1, allPages: true, from: 1, to: 1, copies: 1
+      sides: 1, copies: 1, selected: null // null = alle pagina's, anders [3, 5]
     };
     let totalPages = 0; // aantal pagina's van het bestand (komt van de server)
     let currentUrl = '';
@@ -372,6 +384,7 @@
     let finished = false;
     let request = 0;
     let timer = null;
+    let moreOpen = false;
     const cache = {};
 
     const previous = document.getElementById('fdp-hot');
@@ -381,20 +394,19 @@
       style.id = 'fdp-hot-style';
       style.textContent = ''
         + '#fdp-hot{position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:1.5vh 1.5vw;font-family:inherit;-webkit-user-select:none;user-select:none;touch-action:manipulation}'
-        + '#fdp-hot .h-card{background:#fff;border-radius:22px;width:min(1500px,98vw);height:min(96vh,1500px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}'
-        + '#fdp-hot .h-head{padding:14px 26px 6px}'
+        + '#fdp-hot .h-card{position:relative;background:#fff;border-radius:22px;width:min(1500px,98vw);height:min(96vh,1500px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}'
+        + '#fdp-hot .h-head{padding:16px 26px 6px}'
         + '#fdp-hot .h-title{margin:0;font-size:1.9rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-sub{margin:4px 0 0;font-size:1.15rem;color:#52525b}'
-        + '#fdp-hot .h-body{flex:1;min-height:0;display:flex;gap:20px;padding:8px 26px 0}'
-        + '#fdp-hot .h-opts{width:min(560px,46%);overflow-y:auto;padding-right:6px;-webkit-overflow-scrolling:touch}'
-        + '#fdp-hot .h-row{margin:0 0 12px}'
+        + '#fdp-hot .h-body{flex:1;min-height:0;display:flex;gap:22px;padding:10px 26px 0}'
+        + '#fdp-hot .h-opts{width:min(540px,45%);overflow-y:auto;padding-right:6px;-webkit-overflow-scrolling:touch}'
+        + '#fdp-hot .h-row{margin:0 0 16px}'
         + '#fdp-hot .h-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}'
-        + '#fdp-hot .h-pair .h-chip{min-width:0;padding:0 6px;font-size:1.2rem}'
         + '#fdp-hot .h-label{display:block;margin:0 0 8px;font-size:1.1rem;font-weight:800;color:#18181b}'
-        + '#fdp-hot .h-chips{display:flex;flex-wrap:wrap;gap:12px;align-items:center}'
-        + '#fdp-hot .h-chip{position:relative;flex:1 1 0;min-width:140px;min-height:72px;padding:0 22px;border-radius:18px;border:3px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.3rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:12px}'
-        + '#fdp-hot .h-chip[aria-pressed="true"]{border-color:#059669;box-shadow:0 0 0 4px rgba(5,150,105,.25);background:#ecfdf5}'
-        + '#fdp-hot .h-chip[aria-pressed="true"]::after{content:"\\2713";position:absolute;top:6px;right:10px;font-size:1rem;color:#059669}'
+        + '#fdp-hot .h-chips{display:flex;gap:12px;align-items:center}'
+        + '#fdp-hot .h-chip{position:relative;flex:1 1 0;min-width:0;min-height:74px;padding:0 10px;border-radius:18px;border:3px solid #d4d4d8;background:#fff;color:#18181b;font-size:1.25rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:12px;line-height:1.15}'
+        + '#fdp-hot .h-chip[aria-pressed="true"]{border-color:#059669;box-shadow:0 0 0 4px rgba(5,150,105,.22);background:#ecfdf5}'
+        + '#fdp-hot .h-chip[aria-pressed="true"]::after{content:"\\2713";position:absolute;top:5px;right:10px;font-size:1rem;color:#059669}'
         + '#fdp-hot .h-chip:disabled{opacity:.35;cursor:not-allowed}'
         + '#fdp-hot .h-chip i{display:inline-block;width:30px;height:30px;border-radius:999px;flex:none}'
         + '#fdp-hot .h-chip--bw{background:#fff;color:#111}'
@@ -404,44 +416,43 @@
         + '#fdp-hot .h-chip--cl i{background:conic-gradient(#06b6d4,#d946ef,#facc15,#06b6d4);border:3px solid #fff}'
         + '#fdp-hot .h-chip--cl[aria-pressed="true"]{background:linear-gradient(90deg,#22d3ee,#e879f9,#facc15)}'
         + '#fdp-hot .h-hint{margin:8px 0 0;font-size:1rem;font-weight:600;color:#71717a}'
-        + '#fdp-hot .h-step{display:flex;align-items:center;gap:12px}'
-        + '#fdp-hot .h-step span{font-size:1.15rem;font-weight:700;color:#3f3f46;min-width:34px}'
-        + '#fdp-hot .h-btn{width:76px;height:76px;border-radius:18px;border:3px solid #d4d4d8;background:#fff;color:#18181b;font-size:2.1rem;font-weight:800;line-height:1;cursor:pointer;flex:none}'
+        + '#fdp-hot .h-hint[hidden],#fdp-hot .h-more[hidden]{display:none}'
+        + '#fdp-hot .h-step{display:flex;align-items:center;gap:10px}'
+        + '#fdp-hot .h-btn{width:74px;height:74px;border-radius:18px;border:3px solid #d4d4d8;background:#fff;color:#18181b;font-size:2.1rem;font-weight:800;line-height:1;cursor:pointer;flex:none}'
         + '#fdp-hot .h-btn:disabled{opacity:.3}'
-        + '#fdp-hot .h-step .h-num{min-width:64px;text-align:center;font-size:2rem;font-weight:800;color:#18181b;font-variant-numeric:tabular-nums}'
-        + '#fdp-hot .h-range{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px}'
-        + '#fdp-hot .h-range[hidden]{display:none}'
-        + '#fdp-hot .h-range .h-btn{width:62px;height:62px}'
-        + '#fdp-hot .h-range .h-step{gap:10px}'
-        + '#fdp-hot .h-range .h-step .h-num{min-width:44px}'
+        + '#fdp-hot .h-num{flex:1;min-width:48px;text-align:center;font-size:2rem;font-weight:800;color:#18181b;font-variant-numeric:tabular-nums}'
+        + '#fdp-hot .h-toggle{width:100%;min-height:64px;border:0;border-radius:16px;background:#f4f4f5;color:#3f3f46;font-size:1.15rem;font-weight:800;cursor:pointer;margin:2px 0 16px}'
+        + '#fdp-hot .h-more{border-top:2px dashed #e4e4e7;padding-top:14px}'
+        + '#fdp-hot .h-picked{margin:8px 0 0;font-size:1.05rem;font-weight:700;color:#047857}'
         + '#fdp-hot .h-preview{flex:1;min-width:0;display:flex;flex-direction:column}'
         + '#fdp-hot .h-frame{flex:1;min-height:0;width:100%;border:1px solid #e4e4e7;border-radius:14px;background:#f4f4f5}'
-        + '#fdp-hot .h-note{min-height:1.6em;margin:8px 0 0;font-size:1.1rem;font-weight:700;color:#b45309}'
-        + '#fdp-hot .h-bar{display:flex;align-items:center;gap:18px;padding:14px 26px 20px;border-top:1px solid #f4f4f5;margin-top:10px}'
-        + '#fdp-hot .h-sum{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:1.35rem;font-weight:800;color:#18181b}'
-        + '#fdp-hot .h-sum small{font-size:1.05rem;font-weight:700;color:#52525b}'
-        + '#fdp-hot .h-pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 16px 6px 8px;font-size:1.1rem;font-weight:800}'
-        + '#fdp-hot .h-pill i{display:inline-block;width:22px;height:22px;border-radius:999px}'
-        + '#fdp-hot .h-pill--bw{background:#f4f4f5;color:#111}'
-        + '#fdp-hot .h-pill--bw i{background:linear-gradient(90deg,#111 50%,#fff 50%);border:2px solid #111}'
-        + '#fdp-hot .h-pill--cl{background:linear-gradient(90deg,#22d3ee,#e879f9,#facc15);color:#111}'
-        + '#fdp-hot .h-pill--cl i{background:conic-gradient(#06b6d4,#d946ef,#facc15,#06b6d4);border:2px solid #fff}'
+        + '#fdp-hot .h-note{min-height:1.5em;margin:8px 0 0;font-size:1.1rem;font-weight:700;color:#b45309}'
+        + '#fdp-hot .h-bar{display:flex;align-items:center;gap:18px;padding:14px 26px 20px;border-top:1px solid #f4f4f5;margin-top:8px}'
+        + '#fdp-hot .h-sum{flex:1;font-size:1.4rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-big{min-height:80px;min-width:220px;border:0;border-radius:999px;font-size:1.4rem;font-weight:800;cursor:pointer;padding:0 36px}'
         + '#fdp-hot .h-cancel{background:#e4e4e7;color:#18181b}'
         + '#fdp-hot .h-print{background:#059669;color:#fff}'
         + '#fdp-hot .h-print:disabled{opacity:.5;cursor:wait}'
-        + '@media (max-width:900px){#fdp-hot .h-body{flex-direction:column}#fdp-hot .h-opts{width:auto;max-height:45%}}';
+        // Tabblad "Kies pagina's": alle pagina's als miniatuur.
+        + '#fdp-hot .h-pick{position:absolute;inset:0;background:#fff;display:flex;flex-direction:column;z-index:2}'
+        + '#fdp-hot .h-pick[hidden]{display:none}'
+        + '#fdp-hot .h-pick-tools{display:flex;gap:12px;padding:0 26px 10px}'
+        + '#fdp-hot .h-pick-tools .h-chip{flex:0 0 auto;min-width:180px}'
+        + '#fdp-hot .h-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;padding:6px 26px 16px;align-content:start;-webkit-overflow-scrolling:touch}'
+        + '#fdp-hot .h-page{position:relative;border:4px solid #e4e4e7;border-radius:16px;background:#f4f4f5;padding:10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px}'
+        + '#fdp-hot .h-page canvas{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);opacity:.45}'
+        + '#fdp-hot .h-page b{font-size:1.1rem;color:#52525b}'
+        + '#fdp-hot .h-page[aria-pressed="true"]{border-color:#059669;background:#ecfdf5}'
+        + '#fdp-hot .h-page[aria-pressed="true"] canvas{opacity:1}'
+        + '#fdp-hot .h-page[aria-pressed="true"] b{color:#047857}'
+        + '#fdp-hot .h-page[aria-pressed="true"]::after{content:"\\2713";position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:999px;background:#059669;color:#fff;font-size:1.4rem;font-weight:800;display:flex;align-items:center;justify-content:center}'
+        + '#fdp-hot .h-page .h-ph{width:150px;height:200px;background:#fff}'
+        + '@media (max-width:900px){#fdp-hot .h-body{flex-direction:column}#fdp-hot .h-opts{width:auto;max-height:50%}}';
       document.head.appendChild(style);
     }
 
     function chip(group, value, label, extraClass) {
       return '<button type="button" class="h-chip' + (extraClass ? ' ' + extraClass : '') + '" data-group="' + group + '" data-value="' + value + '">' + label + '</button>';
-    }
-    function stepper(name, label) {
-      return '<div class="h-step">' + (label ? '<span>' + label + '</span>' : '')
-        + '<button type="button" class="h-btn" data-step="' + name + '" data-delta="-1" aria-label="' + text.fewer + '">&minus;</button>'
-        + '<span class="h-num" data-num="' + name + '">1</span>'
-        + '<button type="button" class="h-btn" data-step="' + name + '" data-delta="1" aria-label="' + text.more + '">+</button></div>';
     }
 
     const overlay = document.createElement('div');
@@ -451,19 +462,28 @@
     overlay.innerHTML = '<div class="h-card">'
       + '<div class="h-head"><h2 class="h-title">' + text.title + '</h2><p class="h-sub">' + text.sub + '</p></div>'
       + '<div class="h-body"><div class="h-opts">'
+      // Basisinstellingen: altijd zichtbaar.
       + '<div class="h-row"><span class="h-label">' + text.color + '</span><div class="h-chips">'
       + chip('color', 'zw', '<i></i>' + text.bw, 'h-chip--bw') + chip('color', 'kl', '<i></i>' + text.colour, 'h-chip--cl') + '</div></div>'
-      + '<div class="h-row"><span class="h-label">' + text.pages + '</span><div class="h-chips">'
-      + chip('pages', 'all', text.allPages) + chip('pages', 'range', text.choosePages) + '</div>'
-      + '<div class="h-range" hidden>' + stepper('from', text.from) + stepper('to', text.to) + '</div></div>'
-      + '<div class="h-row"><span class="h-label">' + text.sides + '</span><div class="h-chips">'
-      + chip('sides', '1', text.simplex) + chip('sides', '2', text.duplex) + '</div><p class="h-hint" data-duplex-hint hidden>' + text.duplexA3 + '</p></div>'
       + '<div class="h-pair">'
+      + (copiesOn
+        ? '<div class="h-row"><span class="h-label">' + text.copies + '</span><div class="h-step">'
+          + '<button type="button" class="h-btn" data-step="copies" data-delta="-1" aria-label="' + text.fewer + '">&minus;</button>'
+          + '<span class="h-num" data-num="copies">1</span>'
+          + '<button type="button" class="h-btn" data-step="copies" data-delta="1" aria-label="' + text.more + '">+</button></div></div>'
+        : '<div></div>')
       + '<div class="h-row"><span class="h-label">' + text.paper + '</span><div class="h-chips">'
       + papers.map(function (p) { return chip('paper', p, p.toUpperCase()); }).join('') + '</div></div>'
-      + (copiesOn ? '<div class="h-row"><span class="h-label">' + text.copies + '</span>' + stepper('copies', '') + '</div>' : '<div></div>')
+      + '</div>'
+      + '<div class="h-row"><span class="h-label">' + text.sides + '</span><div class="h-chips">'
+      + chip('sides', '1', text.simplex) + chip('sides', '2', text.duplex) + '</div><p class="h-hint" data-duplex-hint hidden>' + text.duplexA3 + '</p></div>'
       + '<div class="h-row"><span class="h-label">' + text.scale + '</span><div class="h-chips">'
       + chip('scale', 'fit', text.fit) + chip('scale', 'actual', text.actual) + '</div></div>'
+      // Meer instellingen: alleen als de klant erom vraagt.
+      + '<button type="button" class="h-toggle" data-act="more">' + text.moreSettings + ' &#9662;</button>'
+      + '<div class="h-more" hidden>'
+      + '<div class="h-row"><span class="h-label">' + text.pages + '</span><div class="h-chips">'
+      + chip('pages', 'all', text.allPages) + chip('pages', 'pick', text.choosePages) + '</div><p class="h-picked" hidden></p></div>'
       + '<div class="h-row"><span class="h-label">' + text.perSheet + '</span><div class="h-chips">'
       + chip('perSheet', '1', '1') + chip('perSheet', '2', '2') + chip('perSheet', '4', '4') + '</div></div>'
       + '</div>'
@@ -472,12 +492,25 @@
       + '<div class="h-bar"><div class="h-sum" aria-live="polite"></div>'
       + '<button type="button" class="h-big h-cancel" data-act="cancel">' + text.cancel + '</button>'
       + '<button type="button" class="h-big h-print" data-act="print" disabled>' + text.print + '</button></div>'
+      // Tabblad: pagina's kiezen.
+      + '<div class="h-pick" hidden>'
+      + '<div class="h-head"><h2 class="h-title">' + text.pickTitle + '</h2><p class="h-sub">' + text.pickSub + '</p></div>'
+      + '<div class="h-pick-tools">' + '<button type="button" class="h-chip" data-act="pick-all">' + text.pickAll + '</button>'
+      + '<button type="button" class="h-chip" data-act="pick-none">' + text.pickNone + '</button></div>'
+      + '<div class="h-grid"></div>'
+      + '<div class="h-bar"><div class="h-sum" data-pick-sum></div>'
+      + '<button type="button" class="h-big h-print" data-act="pick-done">' + text.pickDone + '</button></div>'
+      + '</div>'
       + '</div>';
 
     const frame = overlay.querySelector('.h-frame');
     const note = overlay.querySelector('.h-note');
-    const summary = overlay.querySelector('.h-sum');
+    const summary = overlay.querySelector('.h-bar .h-sum');
     const printButton = overlay.querySelector('[data-act="print"]');
+    const pick = overlay.querySelector('.h-pick');
+    const grid = overlay.querySelector('.h-grid');
+    let pickDraft = [];
+    let thumbsBuilt = false;
 
     function duplexAllowed() { return state.paper === 'a4'; }
 
@@ -488,57 +521,41 @@
 
     function render() {
       if (!duplexAllowed()) state.sides = 1;
-      overlay.querySelectorAll('[data-group]').forEach(function (button) {
+      overlay.querySelectorAll('.h-opts [data-group]').forEach(function (button) {
         const group = button.getAttribute('data-group');
         const value = button.getAttribute('data-value');
-        let on = false;
-        if (group === 'pages') on = (value === 'all') === state.allPages;
-        else on = String(state[group]) === value;
+        const on = group === 'pages' ? (value === 'all') === !state.selected : String(state[group]) === value;
         button.setAttribute('aria-pressed', on ? 'true' : 'false');
         if (group === 'sides' && value === '2') button.disabled = !duplexAllowed();
       });
       overlay.querySelector('[data-duplex-hint]').hidden = duplexAllowed();
-      overlay.querySelector('.h-range').hidden = state.allPages;
-      ['from', 'to', 'copies'].forEach(function (name) {
-        const num = overlay.querySelector('[data-num="' + name + '"]');
-        if (num) num.textContent = String(state[name]);
+      overlay.querySelector('.h-more').hidden = !moreOpen;
+      overlay.querySelector('[data-act="more"]').innerHTML = (moreOpen ? text.lessSettings + ' &#9652;' : text.moreSettings + ' &#9662;');
+      const picked = overlay.querySelector('.h-picked');
+      picked.hidden = !state.selected;
+      if (state.selected) picked.textContent = text.chosen(state.selected, totalPages);
+      const num = overlay.querySelector('[data-num="copies"]');
+      if (num) num.textContent = String(state.copies);
+      overlay.querySelectorAll('[data-step="copies"]').forEach(function (button) {
+        button.disabled = Number(button.getAttribute('data-delta')) < 0 ? state.copies <= 1 : state.copies >= maxCopies;
       });
-      const limits = stepLimits();
-      overlay.querySelectorAll('[data-step]').forEach(function (button) {
-        const name = button.getAttribute('data-step');
-        const delta = Number(button.getAttribute('data-delta'));
-        const lim = limits[name];
-        button.disabled = delta < 0 ? state[name] <= lim.min : state[name] >= lim.max;
-      });
-      renderSummary();
+      summary.textContent = lastInfo ? '\u{1F5A8} ' + text.summary(lastInfo.sides, lastInfo.sheets) : '';
     }
 
-    function stepLimits() {
-      const last = Math.max(1, totalPages || 1);
-      return {
-        from: { min: 1, max: Math.min(last, state.to) },
-        to: { min: state.from, max: last },
-        copies: { min: 1, max: maxCopies }
-      };
-    }
-
-    function renderSummary() {
-      const colorPill = state.color === 'kl'
-        ? '<span class="h-pill h-pill--cl"><i></i>' + text.colour + '</span>'
-        : '<span class="h-pill h-pill--bw"><i></i>' + text.bw + '</span>';
-      const sidesText = state.sides === 2 && duplexAllowed() ? text.duplex : text.simplex;
-      if (!lastInfo) {
-        summary.innerHTML = colorPill + '<small>' + state.paper.toUpperCase() + ' · ' + sidesText + '</small>';
-        return;
-      }
-      summary.innerHTML = '<span>&#128424; ' + text.summaryPages(lastInfo.sides) + '</span>'
-        + '<small>' + text.summarySheets(lastInfo.sheets) + '</small>'
-        + colorPill + '<small>' + state.paper.toUpperCase() + ' · ' + sidesText + '</small>';
-    }
-
+    // [1,2,3,5] -> '1-3,5'
     function pagesSpec() {
-      if (state.allPages || !totalPages) return '';
-      return state.from === state.to ? String(state.from) : state.from + '-' + state.to;
+      if (!state.selected || !state.selected.length) return '';
+      const parts = [];
+      let start = state.selected[0];
+      let prev = start;
+      for (let i = 1; i <= state.selected.length; i += 1) {
+        const n = state.selected[i];
+        if (n === prev + 1) { prev = n; continue; }
+        parts.push(start === prev ? String(start) : start + '-' + prev);
+        start = n;
+        prev = n;
+      }
+      return parts.join(',');
     }
 
     function showUrl(url) {
@@ -547,13 +564,19 @@
       frame.src = url + '#toolbar=0&navpanes=0&view=Fit';
     }
 
+    async function originalBlob() {
+      if (!cache.original) cache.original = await (await fetch(source.url)).blob();
+      return cache.original;
+    }
+
     async function update() {
       if (finished) return;
       const mine = ++request;
       const duplex = state.sides === 2 && duplexAllowed();
       const size = state.perSheet === 4 ? 'quarter' : state.perSheet === 2 ? 'half' : 'full';
+      const spec = pagesSpec();
       const query = 'paper=' + state.paper + '&copies=' + state.copies + '&size=' + size + '&scale=' + state.scale
-        + (duplex ? '&duplex=1' : '') + (pagesSpec() ? '&pages=' + encodeURIComponent(pagesSpec()) : '');
+        + (duplex ? '&duplex=1' : '') + (spec ? '&pages=' + encodeURIComponent(spec) : '');
       if (cache[query]) {
         lastInfo = cache[query].info;
         note.textContent = '';
@@ -563,11 +586,10 @@
       printButton.disabled = true;
       note.textContent = text.busy;
       try {
-        if (!cache.original) cache.original = await (await fetch(source.url)).blob();
         const response = await fetch('/fit-pdf/' + encodeURIComponent(config.folderName) + '?' + query, {
           method: 'POST',
           headers: { 'Content-Type': 'application/pdf' },
-          body: cache.original
+          body: await originalBlob()
         });
         if (!response.ok) throw new Error('Status ' + response.status);
         const blob = await response.blob();
@@ -575,14 +597,9 @@
           sides: Number(response.headers.get('X-Printed-Sides')) || 0,
           sheets: Number(response.headers.get('X-Paper-Sheets')) || 0
         };
-        const sourcePages = Number(response.headers.get('X-Source-Pages')) || 0;
+        totalPages = Number(response.headers.get('X-Source-Pages')) || totalPages;
         cache[query] = { url: URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })), info: info };
         if (mine !== request || finished) return;
-        if (sourcePages && sourcePages !== totalPages) {
-          totalPages = sourcePages;
-          if (state.to < 1 || state.to > totalPages || state.allPages) state.to = totalPages;
-          if (state.from > state.to) state.from = state.to;
-        }
         lastInfo = info;
         note.textContent = '';
         render();
@@ -602,6 +619,82 @@
       timer = setTimeout(update, delay);
     }
 
+    // ---------------------------------------------------------- pagina's kiezen
+    function renderPick() {
+      grid.querySelectorAll('.h-page').forEach(function (tile) {
+        const n = Number(tile.getAttribute('data-page'));
+        tile.setAttribute('aria-pressed', pickDraft.indexOf(n) !== -1 ? 'true' : 'false');
+      });
+      const sum = overlay.querySelector('[data-pick-sum]');
+      sum.textContent = pickDraft.length ? text.chosen(pickDraft, totalPages) : '';
+      overlay.querySelector('[data-act="pick-done"]').disabled = !pickDraft.length;
+    }
+
+    async function buildThumbs() {
+      if (thumbsBuilt) return;
+      thumbsBuilt = true;
+      grid.innerHTML = '<p class="h-note" style="color:#52525b">' + text.pickLoading + '</p>';
+      try {
+        const pdfjs = await import('/vendor/pdfjs/pdf.min.mjs');
+        pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+        const data = new Uint8Array(await (await originalBlob()).arrayBuffer());
+        const doc = await pdfjs.getDocument({ data: data }).promise;
+        totalPages = doc.numPages;
+        grid.innerHTML = '';
+        const tiles = [];
+        for (let n = 1; n <= doc.numPages; n += 1) {
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.className = 'h-page';
+          tile.setAttribute('data-page', String(n));
+          tile.innerHTML = '<div class="h-ph"></div><b>' + text.pageN(n) + '</b>';
+          grid.appendChild(tile);
+          tiles.push(tile);
+        }
+        renderPick();
+        // Miniaturen één voor één tekenen; de tegels zijn meteen al aan te tikken.
+        for (let n = 1; n <= doc.numPages; n += 1) {
+          if (finished) return;
+          const page = await doc.getPage(n);
+          const base = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({ scale: 300 / Math.max(base.width, base.height) });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+          const placeholder = tiles[n - 1].querySelector('.h-ph');
+          if (placeholder) placeholder.replaceWith(canvas);
+        }
+      } catch (error) {
+        console.error('Page thumbnails error:', error);
+        thumbsBuilt = false;
+        grid.innerHTML = '<p class="h-note">' + text.pickFailed + '</p>';
+      }
+    }
+
+    function openPick() {
+      pickDraft = state.selected ? state.selected.slice() : [];
+      if (!state.selected && totalPages) pickDraft = Array.from({ length: totalPages }, function (_, i) { return i + 1; });
+      pick.hidden = false;
+      renderPick();
+      buildThumbs().then(function () {
+        if (!state.selected && !pickDraft.length && totalPages) {
+          pickDraft = Array.from({ length: totalPages }, function (_, i) { return i + 1; });
+        }
+        renderPick();
+      });
+    }
+
+    function closePick(apply) {
+      pick.hidden = true;
+      if (!apply) { render(); return; }
+      const list = pickDraft.slice().sort(function (a, b) { return a - b; });
+      state.selected = !list.length || list.length === totalPages ? null : list;
+      render();
+      scheduleUpdate(50);
+    }
+
+    // ---------------------------------------------------------- printen
     async function send() {
       const blob = await (await fetch(currentUrl)).blob();
       const now = new Date();
@@ -642,13 +735,23 @@
         if (finished) return;
         const target = event.target && event.target.closest ? event.target : null;
         if (!target) return;
+
+        const tile = target.closest('.h-page');
+        if (tile) {
+          const n = Number(tile.getAttribute('data-page'));
+          const at = pickDraft.indexOf(n);
+          if (at === -1) pickDraft.push(n); else pickDraft.splice(at, 1);
+          renderPick();
+          return;
+        }
+
         const choice = target.closest('[data-group]');
         if (choice && !choice.disabled) {
           const group = choice.getAttribute('data-group');
           const value = choice.getAttribute('data-value');
           if (group === 'pages') {
-            state.allPages = value === 'all';
-            if (!state.allPages && totalPages) { state.from = 1; state.to = totalPages; }
+            if (value === 'pick') { openPick(); return; }
+            state.selected = null;
           } else if (group === 'color') {
             state.color = value;
             render();
@@ -660,24 +763,35 @@
           scheduleUpdate(150);
           return;
         }
+
         const step = target.closest('[data-step]');
         if (step && !step.disabled) {
-          const name = step.getAttribute('data-step');
-          const lim = stepLimits()[name];
-          state[name] = Math.min(lim.max, Math.max(lim.min, state[name] + Number(step.getAttribute('data-delta'))));
+          state.copies = Math.min(maxCopies, Math.max(1, state.copies + Number(step.getAttribute('data-delta'))));
           render();
           scheduleUpdate(450); // klanten tikken vaak een paar keer achter elkaar
           return;
         }
+
         const act = target.closest('[data-act]');
-        if (!act) return;
-        if (act.getAttribute('data-act') === 'cancel') {
+        if (!act || act.disabled) return;
+        const action = act.getAttribute('data-act');
+        if (action === 'more') {
+          moreOpen = !moreOpen;
+          render();
+          const opts = overlay.querySelector('.h-opts');
+          if (moreOpen) setTimeout(function () { opts.scrollTo({ top: opts.scrollHeight, behavior: 'smooth' }); }, 50);
+          return;
+        }
+        if (action === 'pick-all') { pickDraft = Array.from({ length: totalPages }, function (_, i) { return i + 1; }); renderPick(); return; }
+        if (action === 'pick-none') { pickDraft = []; renderPick(); return; }
+        if (action === 'pick-done') { closePick(true); return; }
+        if (action === 'cancel') {
           finished = true;
           close();
           resolve(false);
           return;
         }
-        if (act.getAttribute('data-act') === 'print' && !printButton.disabled) {
+        if (action === 'print' && !printButton.disabled) {
           finished = true;
           printButton.disabled = true;
           note.style.color = '#18181b';
