@@ -42,7 +42,10 @@
     <h1 class="text-4xl md:text-5xl font-black uppercase tracking-wider mb-1">FD Printing Center</h1>
     <p id="overview-subtitle" class="text-red-100 text-lg">Bestandsmonitoring</p>
     <a id="report-link" href="/rapport" class="inline-block mt-3 rounded-lg bg-white/15 hover:bg-white/25 px-4 py-2 text-sm font-bold text-white no-underline">📊 Dagoverzicht</a>
-    <script>(function(){var a=window.FDPAccess;if(a&&a.key)document.getElementById('report-link').href='/rapport?key='+encodeURIComponent(a.key);})();</script>
+    <a id="admin-link" href="#" class="hidden inline-block mt-3 ml-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-red-700 no-underline">&#9881;&#65039; Admin</a>
+    <script>(function(){var a=window.FDPAccess;if(a&&a.key)document.getElementById('report-link').href='/rapport?key='+encodeURIComponent(a.key);
+     // Admin (downloads, updates, status): alleen met de beheerlink.
+     if(a&&a.role==='owner'&&a.key){var l=document.getElementById('admin-link');l.href='/beheer/'+encodeURIComponent(a.key)+'/admin';l.classList.remove('hidden');}})();</script>
    </header>
 
    <main class="flex-1 flex flex-col p-6">

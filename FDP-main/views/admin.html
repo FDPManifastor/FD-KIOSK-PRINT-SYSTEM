@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="nl">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FD Printing Center - Admin</title>
+  <style>
+   *{box-sizing:border-box}
+   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f4f5;color:#18181b}
+   header{background:#dc2626;color:#fff;padding:22px 20px;text-align:center}
+   header h1{margin:0;font-size:2rem;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+   header p{margin:4px 0 0;color:#fee2e2}
+   header a{display:inline-block;margin-top:10px;color:#fff;background:rgba(255,255,255,.15);padding:8px 14px;border-radius:10px;font-weight:700;text-decoration:none}
+   main{max-width:1000px;margin:0 auto;padding:22px 16px 60px;display:grid;gap:18px}
+   .card{background:#fff;border-radius:16px;padding:20px 22px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+   .card h2{margin:0 0 4px;font-size:1.25rem}
+   .muted{color:#71717a;margin:0}
+   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+   .dl{display:flex;flex-direction:column;gap:6px;border:2px solid #e4e4e7;border-radius:14px;padding:16px;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+   .dl:hover{border-color:#dc2626;transform:translateY(-2px)}
+   .dl b{font-size:1.1rem}
+   .dl span{color:#52525b;font-size:.95rem}
+   .dl em{font-style:normal;align-self:flex-start;margin-top:6px;background:#dc2626;color:#fff;font-weight:800;padding:8px 14px;border-radius:999px}
+   .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:800;vertical-align:middle}
+   .b-new{background:#dcfce7;color:#166534}
+   .b-pc{background:#fef3c7;color:#92400e}
+   .b-site{background:#e0f2fe;color:#075985}
+   .key{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+   .key code{background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;padding:10px 12px;font-size:1rem;min-width:260px}
+   button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 14px;background:#e4e4e7;cursor:pointer}
+   table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:12px;font-size:.95rem}
+   th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #f4f4f5}
+   th{color:#71717a;font-weight:700;font-size:.85rem}
+   .ok{color:#15803d;font-weight:700}.warn{color:#b45309;font-weight:700}.off{color:#a1a1aa}
+   .loc{margin-top:14px;font-weight:800;color:#dc2626}
+   ul{margin:8px 0 0;padding-left:20px}
+   details{margin-top:10px}
+   summary{cursor:pointer;font-weight:700}
+   ol{margin:8px 0 0;padding-left:22px;line-height:1.6}
+   @media (max-width:700px){.grid2{grid-template-columns:1fr}}
+  </style>
+ </head>
+ <body>
+  <header>
+   <h1>Admin</h1>
+   <p>Downloads, updates en status van de kiosk-pc's</p>
+   <a id="back" href="/">&larr; Terug naar de monitor</a>
+  </header>
+  <main>
+   <!-- 1. Downloads -->
+   <section class="card">
+    <h2>Downloads <span id="version" class="badge b-new"></span></h2>
+    <p class="muted">Altijd de nieuwste versie. Download op een andere pc en zet het op een USB-stick.</p>
+    <div class="grid2">
+     <a class="dl" id="dl-install" href="#">
+      <b>Nieuwe pc installeren</b>
+      <span>FD-Kiosk-installatie.zip: kiosk, direct printen en printerteller in een keer. Pak uit en dubbelklik op Installeren.bat.</span>
+      <em>Downloaden</em>
+     </a>
+     <a class="dl" id="dl-update" href="#">
+      <b>Bestaande pc bijwerken</b>
+      <span>FD-Kiosk-update.zip: alleen de nieuwste scripts, zonder vragen. Instellingen blijven staan. Dubbelklik op Bijwerken.bat.</span>
+      <em>Downloaden</em>
+     </a>
+    </div>
+    <details>
+     <summary>Stappen bij een nieuwe pc</summary>
+     <ol>
+      <li>Zorg dat Google Chrome op de pc staat.</li>
+      <li>Pak FD-Kiosk-installatie.zip uit en dubbelklik op Installeren.bat (Ja bij beheerdersrechten).</li>
+      <li>Kies de locatie en het station.</li>
+      <li>Automatisch aanmelden: Ja (Windows-wachtwoord van het kiosk-account).</li>
+      <li>Direct printen: Ja, vul het IP-adres van de printer in en plak de printersleutel (hieronder).</li>
+      <li>Herstarten: Ja. Daarna een printtest doen en op Klaar drukken.</li>
+     </ol>
+    </details>
+   </section>
+
+   <!-- 2. Printersleutel -->
+   <section class="card">
+    <h2>Printersleutel</h2>
+    <p class="muted">Nodig bij de installatie (printerteller). Deel deze niet buiten het team.</p>
+    <div class="key">
+     <code id="key">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+     <button type="button" id="show">Toon</button>
+     <button type="button" id="copy">Kopieer</button>
+    </div>
+   </section>
+
+   <!-- 3. Status per station -->
+   <section class="card">
+    <h2>Status per station</h2>
+    <p class="muted">Vernieuwt elke 10 seconden.</p>
+    <div id="stations"></div>
+   </section>
+
+   <!-- 4. Wijzigingen -->
+   <section class="card">
+    <h2>Wijzigingen</h2>
+    <p class="muted"><span class="badge b-pc">pc bijwerken</span> = download het update-pakket voor de kiosk-pc's. <span class="badge b-site">alleen website</span> = een deploy is genoeg.</p>
+    <div id="releases"></div>
+   </section>
+  </main>
+
+  <script>
+  (function () {
+    var A = window.FDPAdmin || {};
+    var base = '/beheer/' + encodeURIComponent(A.key || '');
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    document.getElementById('back').href = base;
+    document.getElementById('version').textContent = A.version ? 'versie ' + A.version : '';
+    document.getElementById('dl-install').href = base + '/download/FD-Kiosk-installatie.zip';
+    document.getElementById('dl-update').href = base + '/download/FD-Kiosk-update.zip';
+
+    // Printersleutel
+    var shown = false;
+    document.getElementById('show').addEventListener('click', function () {
+      shown = !shown;
+      document.getElementById('key').textContent = shown ? (A.printerKey || '(niet ingesteld)') : '•'.repeat(12);
+      this.textContent = shown ? 'Verberg' : 'Toon';
+    });
+    document.getElementById('copy').addEventListener('click', function () {
+      var btn = this;
+      navigator.clipboard.writeText(A.printerKey || '').then(function () {
+        btn.textContent = 'Gekopieerd ✓';
+        setTimeout(function () { btn.textContent = 'Kopieer'; }, 1800);
+      });
+    });
+
+    // Wijzigingen
+    document.getElementById('releases').innerHTML = (A.releases || []).map(function (r, i) {
+      return '<details' + (i === 0 ? ' open' : '') + '><summary>' + esc(r.version) + ' – ' + esc(r.title) + ' '
+        + (r.pc ? '<span class="badge b-pc">pc bijwerken</span>' : '<span class="badge b-site">alleen website</span>')
+        + '</summary><ul>' + (r.items || []).map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') + '</ul></details>';
+    }).join('') || '<p class="muted">Nog geen wijzigingen.</p>';
+
+    // Status per station
+    var names = { amsterdam: 'Amsterdam', utrecht: 'Utrecht', hoogvliet: 'Hoogvliet', test: 'Teststation' };
+    function ago(ms) {
+      var s = Math.round(ms / 1000);
+      if (s < 60) return s + ' sec geleden';
+      if (s < 3600) return Math.round(s / 60) + ' min geleden';
+      return Math.round(s / 3600) + ' uur geleden';
+    }
+    function printerCell(st) {
+      if (!st.printCounting) return '<span class="off">uit</span>';
+      var p = st.printer || {};
+      if (p.connected) return '<span class="ok">verbonden</span>';
+      if (p.error) return '<span class="warn">fout: ' + esc(p.error) + '</span>';
+      if (p.lastSeen) return '<span class="warn">laatst ' + ago(st.serverNow - p.lastSeen) + '</span>';
+      return '<span class="warn">nog nooit gemeld</span>';
+    }
+    function statusText(s) { return { active: 'sessie bezig', paused: 'gepauzeerd', stopped: 'afrekenen', idle: 'vrij', disabled: '-' }[s] || s; }
+    async function refresh() {
+      var list = A.stations || [];
+      var results = await Promise.all(list.map(function (s) {
+        return fetch('/station/status/' + encodeURIComponent(s.folder), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; });
+      }));
+      var groups = {};
+      list.forEach(function (s, i) { (groups[s.location || 'test'] = groups[s.location || 'test'] || []).push({ s: s, st: results[i] || {} }); });
+      document.getElementById('stations').innerHTML = Object.keys(groups).map(function (loc) {
+        return '<div class="loc">' + esc(names[loc] || loc) + '</div><table><tr><th>Station</th><th>Nu</th><th>Direct printen</th><th>Printerteller</th><th>Autom. bijwerken</th></tr>'
+          + groups[loc].map(function (g) {
+            var st = g.st;
+            return '<tr><td>' + esc(g.s.label) + '</td><td>' + esc(statusText(st.status)) + '</td>'
+              + '<td>' + (st.hotFolderPrint ? '<span class="ok">aan</span>' : '<span class="off">uit</span>') + '</td>'
+              + '<td>' + printerCell(st) + '</td>'
+              + '<td>' + (st.autoUpdate ? '<span class="ok">aan</span>' : '<span class="off">uit</span>') + '</td></tr>';
+          }).join('') + '</table>';
+      }).join('');
+    }
+    refresh();
+    setInterval(refresh, 10000);
+  })();
+  </script>
+ </body>
+</html>

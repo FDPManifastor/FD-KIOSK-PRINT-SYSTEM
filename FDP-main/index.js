@@ -2112,6 +2112,113 @@ app.post('/backoffice/api/stations/:folder/reset', (req, res) => {
 
 // Browser page
 // Overzicht van alle bestanden van alle stations: alleen via de beheerlink van de eigenaar.
+// ---------------------------------------------------------------------------
+// Admin (alleen met de beheerlink): downloads voor de kiosk-pc's en wijzigingen.
+// De pakketten worden bij elke download vers gemaakt uit FDP-main/tools, dus ze
+// zijn altijd de nieuwste versie uit de repo.
+// ---------------------------------------------------------------------------
+const toolsDir = path.join(__dirname, 'tools');
+const adminTemplatePath = path.join(__dirname, 'views', 'admin.html');
+
+function readReleases() {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(toolsDir, 'releases.json'), 'utf8'));
+    return Array.isArray(data.releases) ? data.releases : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function latestVersion() {
+  const releases = readReleases();
+  return releases.length ? String(releases[0].version) : '';
+}
+
+// Welke bestanden in welk pakket: [map in tools, bestand (leeg = hele map), pad in de zip]
+const adminPackages = {
+  'FD-Kiosk-installatie.zip': {
+    root: 'FD-Kiosk-installatie/',
+    parts: [['kiosk-installer', '', ''], ['direct-printen', '', 'Direct-printen/']]
+  },
+  'FD-Kiosk-update.zip': {
+    root: 'FD-Kiosk-update/',
+    parts: [
+      ['update', '', ''],
+      ['kiosk-installer', 'kiosk.ps1', ''], ['kiosk-installer', 'stoppen.ps1', ''],
+      ['direct-printen', 'print-watcher.ps1', ''], ['direct-printen', 'printer-teller.ps1', '']
+    ]
+  }
+};
+
+function packageFiles(pkg) {
+  const files = [];
+  pkg.parts.forEach(([dir, file, prefix]) => {
+    const base = path.join(toolsDir, dir);
+    const names = file ? [file] : fs.readdirSync(base).filter((name) => fs.statSync(path.join(base, name)).isFile());
+    names.forEach((name) => files.push({ source: path.join(base, name), name: pkg.root + prefix + name }));
+  });
+  return files;
+}
+
+function sendAdminPackage(res, name) {
+  const pkg = adminPackages[name];
+  const archive = archiver('zip', { zlib: { level: 9 } });
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
+  res.setHeader('Cache-Control', 'no-store');
+  archive.on('error', (error) => { console.error('Admin zip error:', error.message); res.destroy(error); });
+  archive.pipe(res);
+  packageFiles(pkg).forEach((file) => {
+    let data = fs.readFileSync(file.source);
+    // Windows-scripts en tekst met Windows-regeleinden (CRLF).
+    if (/\.(bat|ps1|txt)$/i.test(file.name)) data = Buffer.from(data.toString('utf8').replace(/\r?\n/g, '\r\n'), 'utf8');
+    archive.append(data, { name: file.name });
+  });
+  archive.append(Buffer.from(latestVersion() + '\r\n', 'utf8'), { name: pkg.root + 'VERSIE.txt' });
+  archive.finalize();
+}
+
+app.get('/beheer/:key/admin', (req, res) => {
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  let html;
+  try {
+    html = fs.readFileSync(adminTemplatePath, 'utf8');
+  } catch (error) {
+    return res.status(500).send('Admin-pagina niet gevonden.');
+  }
+  const config = {
+    key: req.params.key,
+    printerKey: accessKeys.printer,
+    version: latestVersion(),
+    releases: readReleases(),
+    packages: Object.keys(adminPackages),
+    stations: validFolders.map((folder) => {
+      const st = (stationConfig.stations || []).find((s) => s.folder === folder) || {};
+      return { folder, label: stationLabel(folder), location: st.location || (st.test ? 'test' : '') };
+    })
+  };
+  const inject = '<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">'
+    + '<script>window.FDPAdmin = ' + JSON.stringify(config).replace(/</g, '\\u003c') + ';</script>';
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(html.replace('</head>', inject + '</head>'));
+});
+
+app.get('/beheer/:key/download/:name', (req, res) => {
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+  if (!Object.prototype.hasOwnProperty.call(adminPackages, req.params.name)) return res.status(404).send('Onbekend pakket.');
+  try {
+    return sendAdminPackage(res, req.params.name);
+  } catch (error) {
+    console.error('Admin download error:', error.message);
+    return res.status(500).send('Pakket kon niet gemaakt worden.');
+  }
+});
+
 // De oude openbare /browser is uitgeschakeld.
 app.get('/browser', (req, res) => {
   res.status(404).send('Deze pagina is niet meer openbaar. Open hem via de beheerpagina (Alle bestanden).');
