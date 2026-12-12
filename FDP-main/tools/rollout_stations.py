@@ -1,13 +1,16 @@
 """Bouw de station-pagina's op vanaf de testpagina's.
 
-Gebruik:  python3 rollout.py <public-dir> [--check <orig_files_test> <orig_upload_test>]
+Gebruik:  python3 rollout.py <public-dir> [--only <locatie>] [--check <orig_files_test> <orig_upload_test>]
+          --only amsterdam   alleen de stations van die locatie bijwerken
 """
 import re, sys, os
 
 import json
 _CONFIG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stations.json"), encoding="utf-8"))
 # Alle stations uit stations.json behalve de teststation (die is de bron).
-STATIONS = {st["folder"]: st["label"] for st in _CONFIG["stations"] if not st.get("test")}
+_ONLY = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+STATIONS = {st["folder"]: st["label"] for st in _CONFIG["stations"]
+            if not st.get("test") and (_ONLY is None or st.get("location") == _ONLY)}
 TEST_BADGE = re.compile(r'^  <div class="fixed top-3 right-3 z-50[^\n]*>TEST MODE</div>\n', re.M)
 
 
