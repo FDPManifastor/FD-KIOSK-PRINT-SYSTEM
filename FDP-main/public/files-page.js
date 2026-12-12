@@ -99,8 +99,8 @@
     // de printklare PDF. Het printscript op de pc print hem met precies die instellingen.
     const hotFolder = fitPapers.length > 0 && !!stationInfo.hotFolderPrint;
     Object.assign(text, en
-      ? { color: 'Colour', bw: 'Black & white', colour: 'Colour', sides: 'Sides', simplex: 'Single-sided', duplex: 'Double-sided', sending: 'Your print is on its way to the printer…', sent: 'Sent to the printer. Collect your print at the printer.', sendFailed: 'Sending to the printer failed. Please try again or ask staff.' }
-      : { color: 'Kleur', bw: 'Zwart-wit', colour: 'Kleur', sides: 'Zijden', simplex: 'Enkelzijdig', duplex: 'Dubbelzijdig', sending: 'Je print gaat naar de printer…', sent: 'Verstuurd naar de printer. Je print ligt zo bij de printer.', sendFailed: 'Versturen naar de printer lukte niet. Probeer het opnieuw of vraag het personeel.' });
+      ? { color: 'Colour', bw: 'Black & white', colour: 'Colour', sides: 'Sides', simplex: 'Single-sided', duplex: 'Double-sided', sending: 'Your print is on its way to the printer…', sentShort: 'Sent ✓', sent: 'Sent to the printer. Collect your print at the printer.', sendFailed: 'Sending to the printer failed. Please try again or ask staff.' }
+      : { color: 'Kleur', bw: 'Zwart-wit', colour: 'Kleur', sides: 'Zijden', simplex: 'Enkelzijdig', duplex: 'Dubbelzijdig', sending: 'Je print gaat naar de printer…', sentShort: 'Verstuurd ✓', sent: 'Verstuurd naar de printer. Je print ligt zo bij de printer.', sendFailed: 'Versturen naar de printer lukte niet. Probeer het opnieuw of vraag het personeel.' });
 
     const previous = document.getElementById('fdp-print-confirm');
     if (previous) previous.remove();
@@ -376,7 +376,7 @@
           sendToHotFolder().then(function () {
             window.dispatchEvent(new CustomEvent('fdp:printed', { detail: { profile: hotFolderProfile(), copies: chosenCopies } }));
             note.textContent = text.sent;
-            printButton.textContent = text.sent;
+            printButton.textContent = text.sentShort;
             setTimeout(function () { close(); resolve(true); }, 2200);
           }).catch(function (error) {
             console.error('Hot folder print error:', error);
