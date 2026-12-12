@@ -1783,7 +1783,8 @@
     const previewUrl = buildAssetUrl('preview', encodedFileName);
     const showAsPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension) || isOfficePdfExtension(extension);
 
-    scrollToPreviewSection();
+    // Direct printen: niet meer naar beneden scrollen (Bekijken opent een groot venster).
+    if (!hotStation()) scrollToPreviewSection();
 
     currentPreviewEncodedFileName = encodedFileName;
     if (typeof window.setImpositionActiveFile === 'function') {
@@ -2281,6 +2282,109 @@
     });
 
   newSession = sessionTimeoutApi.wrapRestart(baseNewSession);
+  // ---------------------------------------------------------------------------
+  // Bekijken als groot venster (stations met hotFolderPrint), in plaats van het
+  // voorbeeld onderaan de pagina waar de klant naartoe moest scrollen.
+  // ---------------------------------------------------------------------------
+  function hotStation() {
+    const timerApi = window.FDPStationTimer;
+    const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    return !!(station && station.hotFolderPrint);
+  }
+
+  function syncPreviewSection() {
+    const title = document.getElementById('preview-title');
+    const section = title ? title.closest('section') : null;
+    if (section) section.style.display = hotStation() ? 'none' : '';
+  }
+  window.addEventListener('fdp-station-status', syncPreviewSection);
+
+  async function openViewer(encodedFileName) {
+    const en = typeof currentLanguage !== 'undefined' && currentLanguage === 'en';
+    const text = en
+      ? { close: 'Close', print: 'Print', arrange: 'Arrange', loading: 'Loading…' }
+      : { close: 'Sluiten', print: 'Printen', arrange: 'Opmaken', loading: 'Laden…' };
+    const fileName = decodeURIComponent(encodedFileName);
+    const previous = document.getElementById('fdp-viewer');
+    if (previous) previous.remove();
+    if (!document.getElementById('fdp-viewer-style')) {
+      const style = document.createElement('style');
+      style.id = 'fdp-viewer-style';
+      style.textContent = ''
+        + '#fdp-viewer{position:fixed;inset:0;z-index:2147482500;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:1.5vh 1.5vw;opacity:0;transition:opacity .2s ease;touch-action:manipulation}'
+        + '#fdp-viewer.is-open{opacity:1}'
+        + '#fdp-viewer .v-card{background:#fff;border-radius:22px;width:min(1300px,98vw);height:min(96vh,1500px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35);transform:translateY(14px) scale(.98);transition:transform .25s ease}'
+        + '#fdp-viewer.is-open .v-card{transform:none}'
+        + '#fdp-viewer .v-head{display:flex;align-items:center;gap:16px;padding:14px 22px 10px}'
+        + '#fdp-viewer .v-name{flex:1;min-width:0;margin:0;font-size:1.4rem;font-weight:800;color:#18181b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        + '#fdp-viewer .v-x{width:64px;height:64px;border-radius:999px;border:0;background:#f4f4f5;color:#18181b;font-size:2rem;font-weight:700;cursor:pointer;flex:none}'
+        + '#fdp-viewer .v-body{flex:1;min-height:0;margin:0 22px;border:1px solid #e4e4e7;border-radius:14px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;overflow:auto}'
+        + '#fdp-viewer .v-body iframe{width:100%;height:100%;border:0}'
+        + '#fdp-viewer .v-body pre{align-self:stretch;margin:0;padding:18px;background:#fff;font-size:1rem;white-space:pre-wrap;word-break:break-word}'
+        + '#fdp-viewer .v-body p{font-size:1.2rem;font-weight:700;color:#52525b}'
+        + '#fdp-viewer .v-bar{display:flex;justify-content:flex-end;gap:16px;padding:14px 22px 18px}'
+        + '#fdp-viewer .v-btn{min-height:76px;min-width:200px;border:0;border-radius:999px;font-size:1.35rem;font-weight:800;cursor:pointer;padding:0 34px}'
+        + '#fdp-viewer .v-close{background:#e4e4e7;color:#18181b}'
+        + '#fdp-viewer .v-arrange{background:#fff7ed;color:#c2410c;border:3px solid #fed7aa}'
+        + '#fdp-viewer .v-print{background:#16a34a;color:#fff}'
+        + '@media (prefers-reduced-motion:reduce){#fdp-viewer,#fdp-viewer .v-card{transition:none}}';
+      document.head.appendChild(style);
+    }
+    const canArrange = typeof window.fdpCanArrange === 'function' && window.fdpCanArrange(fileName);
+    const overlay = document.createElement('div');
+    overlay.id = 'fdp-viewer';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = '<div class="v-card"><div class="v-head"><h2 class="v-name"></h2>'
+      + '<button type="button" class="v-x" data-v="close" aria-label="' + text.close + '">&times;</button></div>'
+      + '<div class="v-body"><p>' + text.loading + '</p></div>'
+      + '<div class="v-bar">'
+      + '<button type="button" class="v-btn v-close" data-v="close">' + text.close + '</button>'
+      + (canArrange ? '<button type="button" class="v-btn v-arrange" data-v="arrange">' + text.arrange + '</button>' : '')
+      + '<button type="button" class="v-btn v-print" data-v="print">' + text.print + '</button>'
+      + '</div></div>';
+    overlay.querySelector('.v-name').textContent = fileName;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('is-open'); });
+
+    function close() {
+      overlay.classList.remove('is-open');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.addEventListener('click', function (event) {
+      const button = event.target.closest ? event.target.closest('[data-v]') : null;
+      if (!button && event.target === overlay) { close(); return; }
+      if (!button) return;
+      const action = button.getAttribute('data-v');
+      close();
+      if (action === 'print') startPrintFlow(encodedFileName);
+      if (action === 'arrange' && typeof window.fdpOpenImpose === 'function') window.fdpOpenImpose(fileName);
+    });
+
+    // Het voorbeeld wordt nog steeds (onzichtbaar) onderaan opgebouwd: Impose en
+    // Printen gebruiken dat. Daarna tonen we hetzelfde hier groot.
+    await showPreview(encodedFileName);
+    if (!overlay.isConnected) return;
+    const body = overlay.querySelector('.v-body');
+    const frame = previewContent.querySelector('iframe');
+    const pre = previewContent.querySelector('pre');
+    const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif'].includes(ext)) {
+      // Foto: direct de afbeelding tonen (scherper en sneller dan als PDF).
+      body.innerHTML = '<img alt="" style="max-width:100%;max-height:100%;object-fit:contain;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.15)">';
+      body.querySelector('img').src = buildAssetUrl('preview', encodedFileName);
+    } else if (frame && frame.src) {
+      const src = frame.src.split('#')[0];
+      body.innerHTML = '<iframe title="' + escapeHtml(fileName) + '"></iframe>';
+      body.querySelector('iframe').src = src + '#toolbar=0&navpanes=0&view=FitH';
+    } else if (pre) {
+      body.innerHTML = '';
+      body.appendChild(pre.cloneNode(true));
+    } else {
+      body.innerHTML = previewContent.innerHTML;
+    }
+  }
+  window.fdpOpenViewer = openViewer;
   window.showPreview = showPreview;
   window.startPrintFlow = startPrintFlow;
   window.openLayoutEditor = openLayoutEditor;

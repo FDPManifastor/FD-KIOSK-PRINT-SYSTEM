@@ -254,7 +254,14 @@
     '.fdp-li--more circle{animation:fdpLiDot 2.8s ease-in-out infinite}',
     '.fdp-li--more circle:nth-child(2){animation-delay:.15s}.fdp-li--more circle:nth-child(3){animation-delay:.3s}',
     '@keyframes fdpLiDot{0%,30%,60%,100%{transform:translateY(0)}45%{transform:translateY(-3px)}}',
-    '@media (prefers-reduced-motion:reduce){.fdp-li *{animation:none !important}}'
+    '@media (prefers-reduced-motion:reduce){.fdp-li *{animation:none !important}}',
+    // Gekozen bestand: komt iets naar voren, met een groene rand; de knoppen springen eruit.
+    '.fdp-cards #files-list li.upload-item{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s ease,outline-color .25s ease}',
+    '.fdp-cards #files-list li.upload-item.fdp-is-picked{transform:translateY(-8px) scale(1.04);z-index:3;outline:4px solid #16a34a;outline-offset:2px;box-shadow:0 22px 40px rgba(22,163,74,.28),0 8px 18px rgba(0,0,0,.12)}',
+    '.fdp-is-picked .fdp-act--live .fdp-act__btn,.fdp-is-picked .fdp-act--live .fdp-act__more{border-width:2px;border-color:#86efac}',
+    '.fdp-is-picked .fdp-act--live .fdp-act__print{animation:fdpPickPulse 1.6s ease-in-out 2}',
+    '@keyframes fdpPickPulse{0%,100%{box-shadow:0 6px 16px rgba(22,163,74,.3)}50%{box-shadow:0 0 0 8px rgba(22,163,74,.25),0 6px 16px rgba(22,163,74,.3)}}',
+    '@media (prefers-reduced-motion:reduce){.fdp-cards #files-list li.upload-item{transition:none}.fdp-is-picked .fdp-act--live .fdp-act__print{animation:none}}'
   ].join('');
   document.head.appendChild(style);
 
@@ -390,7 +397,10 @@
     const what = btn.getAttribute('data-ui');
     select(name);
     if (what === 'print') printFile(name);
-    else if (what === 'view') { if (typeof window.showPreview === 'function') window.showPreview(encodeURIComponent(name)); }
+    else if (what === 'view') {
+      if (hotOn() && typeof window.fdpOpenViewer === 'function') window.fdpOpenViewer(encodeURIComponent(name));
+      else if (typeof window.showPreview === 'function') window.showPreview(encodeURIComponent(name));
+    }
     else if (what === 'format') openFormat(name, false);
     else if (what === 'impose') openImpose(name);
     else if (what === 'more') openCardMenu(btn, name);
@@ -488,6 +498,10 @@
   }
 
   // ------------------------------------------------------------------ foto: bestaande Impose voor dit bestand
+  // Voor het Bekijken-venster (files-page.js): kan dit bestand opgemaakt worden?
+  window.fdpCanArrange = function (name) { const kind = kindOf(name); return kind === 'image' || (kind === 'pdf' && pdfPages(name) === 1); };
+  window.fdpOpenImpose = function (name) { openImpose(name); };
+
   function openImpose(name) {
     const enc = encodeURIComponent(name);
     Promise.resolve(window.showPreview ? window.showPreview(enc) : null).then(function () {
@@ -511,6 +525,10 @@
   document.body.appendChild(bar);
   function select(name) {
     selected = name;
+    // Gekozen bestand naar voren laten komen (teststation).
+    items().forEach(function (li) {
+      li.classList.toggle('fdp-is-picked', hotOn() && li.getAttribute('data-file-name') === name);
+    });
     renderBar();
   }
   function renderBar() {
