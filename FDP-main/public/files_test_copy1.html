@@ -854,10 +854,14 @@
     function imposeLang() {
      try { return localStorage.getItem('fdp-lang') === 'en' ? 'en' : 'nl'; } catch (error) { return 'nl'; }
     }
+    function imposeHot() {
+     const st = window.FDPStationTimer && window.FDPStationTimer.getStation ? window.FDPStationTimer.getStation() : null;
+     return !!(st && st.hotFolderPrint);
+    }
     function presetLabel(preset) { return imposeLang() === 'en' && preset.labelEn ? preset.labelEn : preset.label; }
     const imposeTexts = {
-     nl: { title: 'Foto opmaken', sub: 'Kies hoe je foto op het papier komt.', file: 'Bestand', paper: 'Papierformaat', orient: 'Stand', portrait: 'Staand', landscape: 'Liggend', presets: 'Fotoformaat', presetsHint: 'Kies een formaat in centimeters.', copies: 'Aantal vellen', fit: 'Foto vult het vak', cancel: 'Annuleren', apply: 'Klaar', empty: 'Kies een bestand om de opmaak te zien.', close: 'Sluiten' },
-     en: { title: 'Arrange photo', sub: 'Choose how your photo goes on the paper.', file: 'File', paper: 'Paper size', orient: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', presets: 'Photo size', presetsHint: 'Choose a size in centimetres.', copies: 'Number of sheets', fit: 'Photo fills the frame', cancel: 'Cancel', apply: 'Done', empty: 'Choose a file to see the layout.', close: 'Close' }
+     nl: { title: 'Foto opmaken', sub: 'Kies hoe je foto op het papier komt.', file: 'Bestand', paper: 'Papierformaat', orient: 'Stand', portrait: 'Staand', landscape: 'Liggend', presets: 'Fotoformaat', presetsHint: 'Kies een formaat in centimeters.', copies: 'Aantal vellen', fit: 'Foto vult het vak', cancel: 'Annuleren', apply: 'Klaar', toPrint: 'Verder naar printen', empty: 'Kies een bestand om de opmaak te zien.', close: 'Sluiten' },
+     en: { title: 'Arrange photo', sub: 'Choose how your photo goes on the paper.', file: 'File', paper: 'Paper size', orient: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', presets: 'Photo size', presetsHint: 'Choose a size in centimetres.', copies: 'Number of sheets', fit: 'Photo fills the frame', cancel: 'Cancel', apply: 'Done', toPrint: 'Continue to print', empty: 'Choose a file to see the layout.', close: 'Close' }
     };
     function setLabelText(control, text) {
      const label = control && control.closest('label');
@@ -873,7 +877,7 @@
      set('#editLayoutModal aside h3', tx.presets);
      set('#editLayoutModal aside h3 + p', tx.presetsHint);
      set('#edit-layout-cancel-btn', tx.cancel);
-     set('#edit-layout-apply-btn', tx.apply);
+     set('#edit-layout-apply-btn', imposeHot() ? tx.toPrint : tx.apply);
      set('#edit-layout-empty-state', tx.empty);
      const close = document.getElementById('edit-layout-close-btn');
      if (close) close.setAttribute('aria-label', tx.close);
@@ -1290,8 +1294,13 @@
     openButton.addEventListener('click', openEditorModal);
     closeButton.addEventListener('click', closeEditorModal);
     cancelButton.addEventListener('click', closeEditorModal);
-    applyButton.addEventListener('click', function () {
-     applyLayoutToMainPreview();
+    applyButton.addEventListener('click', async function () {
+     const encoded = state.activeEncodedFileName;
+     await applyLayoutToMainPreview();
+     // Direct printen: na het opmaken meteen door naar "Controleer je print".
+     if (imposeHot() && encoded && typeof window.printPreview === 'function') {
+      window.printPreview(encoded);
+     }
     });
 
     fileSelect.addEventListener('change', function () {
