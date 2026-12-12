@@ -374,9 +374,11 @@
     const papers = stationInfo.printFit.filter(function (p) { return p === 'a4' || p === 'a3'; });
     const copiesOn = !!stationInfo.printCopies;
     const maxCopies = 99;
+    // fixed: het vel ligt al vast (bijv. uit Impose): alleen Kleur en Aantal kiezen.
+    const fixed = source.fixed || null;
     const state = {
-      color: 'zw', paper: papers.indexOf('a4') !== -1 ? 'a4' : papers[0], scale: 'fit', perSheet: 1,
-      sides: 1, copies: 1, selected: null // null = alle pagina's, anders [3, 5]
+      color: 'zw', paper: fixed ? fixed.paper : (papers.indexOf('a4') !== -1 ? 'a4' : papers[0]), scale: 'fit', perSheet: 1,
+      sides: 1, copies: fixed ? Math.min(99, Math.max(1, Number(fixed.copies) || 1)) : 1, selected: null // null = alle pagina's, anders [3, 5]
     };
     let totalPages = 0; // aantal pagina's van het bestand (komt van de server)
     let currentUrl = '';
@@ -466,16 +468,16 @@
       + '<div class="h-row"><span class="h-label">' + text.color + '</span><div class="h-chips">'
       + chip('color', 'zw', '<i></i>' + text.bw, 'h-chip--bw') + chip('color', 'kl', '<i></i>' + text.colour, 'h-chip--cl') + '</div></div>'
       + '<div class="h-pair">'
-      + (copiesOn
+      + (copiesOn || fixed
         ? '<div class="h-row"><span class="h-label">' + text.copies + '</span><div class="h-step">'
           + '<button type="button" class="h-btn" data-step="copies" data-delta="-1" aria-label="' + text.fewer + '">&minus;</button>'
           + '<span class="h-num" data-num="copies">1</span>'
           + '<button type="button" class="h-btn" data-step="copies" data-delta="1" aria-label="' + text.more + '">+</button></div></div>'
         : '<div></div>')
-      + '<div class="h-row"><span class="h-label">' + text.paper + '</span><div class="h-chips">'
-      + papers.map(function (p) { return chip('paper', p, p.toUpperCase()); }).join('') + '</div></div>'
+      + (fixed ? '<div></div>' : '<div class="h-row"><span class="h-label">' + text.paper + '</span><div class="h-chips">'
+      + papers.map(function (p) { return chip('paper', p, p.toUpperCase()); }).join('') + '</div></div>')
       + '</div>'
-      + '<div class="h-row"><span class="h-label">' + text.sides + '</span><div class="h-chips">'
+      + (fixed ? '' : '<div class="h-row"><span class="h-label">' + text.sides + '</span><div class="h-chips">'
       + chip('sides', '1', text.simplex) + chip('sides', '2', text.duplex) + '</div><p class="h-hint" data-duplex-hint hidden>' + text.duplexA3 + '</p></div>'
       + '<div class="h-row"><span class="h-label">' + text.scale + '</span><div class="h-chips">'
       + chip('scale', 'fit', text.fit) + chip('scale', 'actual', text.actual) + '</div></div>'
@@ -486,7 +488,7 @@
       + chip('pages', 'all', text.allPages) + chip('pages', 'pick', text.choosePages) + '</div><p class="h-picked" hidden></p></div>'
       + '<div class="h-row"><span class="h-label">' + text.perSheet + '</span><div class="h-chips">'
       + chip('perSheet', '1', '1') + chip('perSheet', '2', '2') + chip('perSheet', '4', '4') + '</div></div>'
-      + '</div>'
+      + '</div>')
       + '</div>'
       + '<div class="h-preview"><iframe class="h-frame" title="print"></iframe><p class="h-note" aria-live="polite"></p></div></div>'
       + '<div class="h-bar"><div class="h-sum" aria-live="polite"></div>'
@@ -528,12 +530,14 @@
         button.setAttribute('aria-pressed', on ? 'true' : 'false');
         if (group === 'sides' && value === '2') button.disabled = !duplexAllowed();
       });
-      overlay.querySelector('[data-duplex-hint]').hidden = duplexAllowed();
-      overlay.querySelector('.h-more').hidden = !moreOpen;
-      overlay.querySelector('[data-act="more"]').innerHTML = (moreOpen ? text.lessSettings + ' &#9652;' : text.moreSettings + ' &#9662;');
-      const picked = overlay.querySelector('.h-picked');
-      picked.hidden = !state.selected;
-      if (state.selected) picked.textContent = text.chosen(state.selected, totalPages);
+      if (!fixed) {
+        overlay.querySelector('[data-duplex-hint]').hidden = duplexAllowed();
+        overlay.querySelector('.h-more').hidden = !moreOpen;
+        overlay.querySelector('[data-act="more"]').innerHTML = (moreOpen ? text.lessSettings + ' &#9652;' : text.moreSettings + ' &#9662;');
+        const picked = overlay.querySelector('.h-picked');
+        picked.hidden = !state.selected;
+        if (state.selected) picked.textContent = text.chosen(state.selected, totalPages);
+      }
       const num = overlay.querySelector('[data-num="copies"]');
       if (num) num.textContent = String(state.copies);
       overlay.querySelectorAll('[data-step="copies"]').forEach(function (button) {
@@ -575,7 +579,8 @@
       const duplex = state.sides === 2 && duplexAllowed();
       const size = state.perSheet === 4 ? 'quarter' : state.perSheet === 2 ? 'half' : 'full';
       const spec = pagesSpec();
-      const query = 'paper=' + state.paper + '&copies=' + state.copies + '&size=' + size + '&scale=' + state.scale
+      // Vast vel (Impose): de pagina is al precies A4/A3, dus niet nog eens schalen.
+      const query = 'paper=' + (fixed ? 'original' : state.paper) + '&copies=' + state.copies + '&size=' + size + '&scale=' + state.scale
         + (duplex ? '&duplex=1' : '') + (spec ? '&pages=' + encodeURIComponent(spec) : '');
       if (cache[query]) {
         lastInfo = cache[query].info;
@@ -1937,7 +1942,146 @@
         + '</div>';
     }
 
+    // Direct printen: het Impose-vel als PDF tekenen (zelfde berekening als de HTML-print),
+    // zodat het via "Controleer je print" en de printmappen gaat.
+    function impositionCellBox(layout, cellAspect) {
+      // Geeft { cx, cy, w, h } in fracties van het vak, de draaiing en object-fit/-position.
+      if (layout.impose && typeof window.FDPImposeStyle === 'function') {
+        const css = window.FDPImposeStyle(layout.impose, cellAspect);
+        const pct = function (v) { return (parseFloat(v) || 0) / 100; };
+        const rot = /rotate\((-?[\d.]+)deg\)/.exec(css.transform || '');
+        const pos = String(css.objectPosition || '50% 50%').split(/\s+/);
+        return { cx: pct(css.left), cy: pct(css.top), w: pct(css.width), h: pct(css.height), rot: rot ? Number(rot[1]) : 0, fit: css.objectFit || 'contain', px: pct(pos[0]), py: pct(pos[1] || pos[0]) };
+      }
+      if (layout.scaleMode === 'fit') return { cx: 0.5, cy: 0.5, w: layout.scalePct / 100, h: layout.scalePct / 100, rot: 0, fit: 'contain', px: 0.5, py: 0.5 };
+      if (layout.scaleMode === 'free') return { cx: 0.5, cy: 0.5, w: layout.freeWidthPct / 100, h: layout.freeHeightPct / 100, rot: 0, fit: 'fill', px: 0.5, py: 0.5 };
+      if (layout.scaleMode === 'fill') return { cx: 0.5, cy: 0.5, w: 1, h: 1, rot: 0, fit: 'cover', px: 0.5, py: 0.5 };
+      return { cx: 0.5, cy: 0.5, w: 1, h: 1, rot: 0, fit: layout.fitToFrame ? 'cover' : 'contain', px: 0.5, py: 0.5 };
+    }
+
+    function loadImageElement(url) {
+      return new Promise(function (resolve, reject) {
+        const img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { reject(new Error('Afbeelding laden mislukt')); };
+        img.src = url;
+      });
+    }
+
+    // Eén JPEG als PDF-pagina (zonder extra bibliotheek).
+    function jpegToPdf(jpeg, pxW, pxH, ptW, ptH) {
+      const enc = new TextEncoder();
+      const chunks = [];
+      const offsets = [];
+      let length = 0;
+      function add(part) {
+        const bytes = typeof part === 'string' ? enc.encode(part) : part;
+        chunks.push(bytes);
+        length += bytes.length;
+      }
+      function obj(n, body) { offsets[n] = length; add(n + ' 0 obj\n' + body + '\nendobj\n'); }
+      const w = ptW.toFixed(2);
+      const h = ptH.toFixed(2);
+      const content = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q';
+      add('%PDF-1.4\n');
+      obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+      obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+      offsets[4] = length;
+      add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>\nstream\n');
+      add(jpeg);
+      add('\nendstream\nendobj\n');
+      obj(5, '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream');
+      const xref = length;
+      let table = 'xref\n0 6\n0000000000 65535 f \n';
+      for (let n = 1; n <= 5; n += 1) table += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
+      add(table + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    async function renderImpositionPdf(layout) {
+      const dpi = 200;
+      const pxPerMm = dpi / 25.4;
+      const a3 = layout.paperSize === 'A3';
+      const shortMm = a3 ? 297 : 210;
+      const longMm = a3 ? 420 : 297;
+      const landscape = layout.orientation === 'landscape';
+      const sheetW = landscape ? longMm : shortMm;
+      const sheetH = landscape ? shortMm : longMm;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(sheetW * pxPerMm);
+      canvas.height = Math.round(sheetH * pxPerMm);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const img = await loadImageElement(layout.imageUrl);
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+
+      const cols = layout.preset.cols;
+      const rows = layout.preset.rows;
+      const cellW = ((sheetW - 12) - 2.5 * (cols - 1)) / cols;
+      const cellH = ((sheetH - 12) - 2.5 * (rows - 1)) / rows;
+      const tile = layout.preset.centered ? layout.preset.tileScale : 1;
+      const box = impositionCellBox(layout, cellW / cellH);
+
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const slotW = cellW * tile * pxPerMm;
+          const slotH = cellH * tile * pxPerMm;
+          const slotX = (6 + c * (cellW + 2.5)) * pxPerMm + (cellW * pxPerMm - slotW) / 2;
+          const slotY = (6 + r * (cellH + 2.5)) * pxPerMm + (cellH * pxPerMm - slotH) / 2;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(slotX, slotY, slotW, slotH);
+          ctx.clip();
+          ctx.translate(slotX + box.cx * slotW, slotY + box.cy * slotH);
+          ctx.rotate(box.rot * Math.PI / 180);
+          const bw = box.w * slotW;
+          const bh = box.h * slotH;
+          ctx.beginPath();
+          ctx.rect(-bw / 2, -bh / 2, bw, bh);
+          ctx.clip();
+          let dw = bw;
+          let dh = bh;
+          if (box.fit === 'contain' || box.fit === 'cover') {
+            const s = box.fit === 'contain' ? Math.min(bw / iw, bh / ih) : Math.max(bw / iw, bh / ih);
+            dw = iw * s;
+            dh = ih * s;
+          }
+          ctx.drawImage(img, -bw / 2 + (bw - dw) * box.px, -bh / 2 + (bh - dh) * box.py, dw, dh);
+          ctx.restore();
+          // Lichte snijrand, zoals op de gewone print.
+          ctx.strokeStyle = '#d4d4d8';
+          ctx.lineWidth = Math.max(1, 0.26 * pxPerMm);
+          ctx.strokeRect(slotX, slotY, slotW, slotH);
+        }
+      }
+
+      const jpegBlob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.92); });
+      const jpeg = new Uint8Array(await jpegBlob.arrayBuffer());
+      const ptPerMm = 72 / 25.4;
+      return jpegToPdf(jpeg, canvas.width, canvas.height, sheetW * ptPerMm, sheetH * ptPerMm);
+    }
+
     function printImpositionLayout(layout) {
+      // Direct printen (hotFolderPrint): als PDF door "Controleer je print" en de printmappen.
+      if (hotFolderOn({ url: layout.imageUrl })) {
+        return renderImpositionPdf(layout).then(function (pdf) {
+          return printHotFolder({
+            url: URL.createObjectURL(pdf),
+            revoke: true,
+            fixed: { paper: layout.paperSize === 'A3' ? 'a3' : 'a4', copies: layout.copies }
+          });
+        }).catch(function (error) {
+          console.error('Impose to PDF error:', error);
+          return printImpositionLayoutHtml(layout);
+        });
+      }
+      return printImpositionLayoutHtml(layout);
+    }
+
+    function printImpositionLayoutHtml(layout) {
 
       const isA3 = layout.paperSize === 'A3';
       const shortEdgeMm = isA3 ? 297 : 210;

@@ -782,7 +782,7 @@ app.post('/fit-pdf/:folder', express.raw({ type: 'application/pdf', limit: '150m
   const { folder } = req.params;
   const paper = String(req.query.paper || 'a4').toLowerCase();
   const fitPapers = isValidFolder(folder) ? printFitFor(folder) : [];
-  const copiesAllowed = isValidFolder(folder) && printCopiesFor(folder);
+  const copiesAllowed = isValidFolder(folder) && (printCopiesFor(folder) || hotFolderPrintFor(folder));
   if (!fitPapers.length || (paper === 'original' ? !copiesAllowed : !fitPapers.includes(paper))) {
     return res.status(404).json({ error: 'Niet beschikbaar op deze computer.' });
   }
