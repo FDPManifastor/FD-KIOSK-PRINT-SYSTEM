@@ -22,6 +22,7 @@
   const texts = {
     nl: {
       print: 'Printen', view: 'Bekijken', edit: 'Aanpassen', format: 'Formaat', more: 'Meer opties',
+      arrange: 'Opmaken', editText: 'Bewerken', moreShort: 'Meer',
       download: 'Downloaden', savePdf: 'Opslaan als PDF', remove: 'Verwijderen',
       removed: 'Bestand verwijderd', undo: 'Ongedaan maken',
       sent: 'Naar de printer gestuurd', sentSub: 'Haal je print op bij de printer naast je.',
@@ -43,6 +44,7 @@
     },
     en: {
       print: 'Print', view: 'View', edit: 'Edit', format: 'Size', more: 'More options',
+      arrange: 'Arrange', editText: 'Edit', moreShort: 'More',
       download: 'Download', savePdf: 'Save as PDF', remove: 'Delete',
       removed: 'File deleted', undo: 'Undo',
       sent: 'Sent to the printer', sentSub: 'Collect your print at the printer next to you.',
@@ -76,6 +78,21 @@
   }
 
   // ------------------------------------------------------------------ iconen
+  // Bewegende pictogrammen (direct printen / teststation): laten zien wat de knop doet.
+  const liveIcon = {
+    print: '<svg class="fdp-li fdp-li--print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<g class="fdp-li__paper"><path d="M8 13h8v8H8z" fill="currentColor" fill-opacity=".25"/><path d="M10 16h4M10 18.5h3"/></g>'
+      + '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>',
+    view: '<svg class="fdp-li fdp-li--view" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<g class="fdp-li__eye"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle class="fdp-li__pupil" cx="12" cy="12" r="3"/></g></svg>',
+    arrange: '<svg class="fdp-li fdp-li--arrange" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="m6 16 4-4 3 3 2-2 3 3"/>'
+      + '<g class="fdp-li__crop"><path d="M3 7V3h4M21 7V3h-4M3 17v4h4M21 17v4h-4"/></g></svg>',
+    editText: '<svg class="fdp-li fdp-li--edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<path class="fdp-li__line" d="M3 21h11"/><g class="fdp-li__pen"><path d="M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></g></svg>',
+    more: '<svg class="fdp-li fdp-li--more" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+  };
+
   const icon = {
     print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7" rx="1"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>',
@@ -213,7 +230,31 @@
     'font:800 1.1rem Manrope,system-ui,sans-serif;color:#fff;transition:all .25s ease}',
     '.fdp-paper__item span{width:2.2rem;height:2.2rem;border-radius:50%;background:#15803d;display:flex;align-items:center;justify-content:center}',
     '.fdp-paper__caption{margin:0;font-size:.9rem;font-weight:700;color:#52525b;text-align:center;max-width:22rem}',
-    '@media (max-width:900px){.fdp-sheet-dlg__card{flex-direction:column;align-items:stretch}.fdp-picks{width:auto;max-height:none}}'
+    '@media (max-width:900px){.fdp-sheet-dlg__card{flex-direction:column;align-items:stretch}.fdp-picks{width:auto;max-height:none}}',
+    // Bewegende pictogrammen: kort bewegen, dan even rust (rustig beeld).
+    '.fdp-act--live .fdp-act__row{gap:5px}',
+    '.fdp-act--live .fdp-act__btn,.fdp-act--live .fdp-act__more{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;white-space:normal;font-size:.82rem;line-height:1.1;padding:4px 2px}',
+    '.fdp-act--live .fdp-act__more{flex:0 0 46px;font-size:.78rem;font-weight:700}',
+    '.fdp-act--live .fdp-act__btn{flex:1 1 0;font-size:.8rem;letter-spacing:-.02em}',
+    '.fdp-act--live .fdp-act__btn svg,.fdp-act--live .fdp-act__more svg{width:26px;height:26px;flex:none;overflow:visible}',
+    '.fdp-act--live .fdp-act__print svg{width:28px;height:28px;overflow:visible}',
+    '.fdp-li *{transform-box:fill-box;transform-origin:center}',
+    '.fdp-li__paper{animation:fdpLiPaper 3.2s ease-in-out infinite}',
+    '@keyframes fdpLiPaper{0%,55%{transform:translateY(-3px)}75%,90%{transform:translateY(1.5px)}100%{transform:translateY(-3px)}}',
+    '.fdp-li__eye{animation:fdpLiBlink 4s ease-in-out infinite}',
+    '@keyframes fdpLiBlink{0%,44%,52%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}',
+    '.fdp-li__pupil{animation:fdpLiLook 4s ease-in-out infinite}',
+    '@keyframes fdpLiLook{0%,15%{transform:translateX(0)}25%,35%{transform:translateX(-2px)}45%,60%{transform:translateX(2px)}70%,100%{transform:translateX(0)}}',
+    '.fdp-li__crop{animation:fdpLiCrop 3.4s ease-in-out infinite}',
+    '@keyframes fdpLiCrop{0%,40%,100%{transform:scale(1)}60%,75%{transform:scale(.8)}}',
+    '.fdp-li__pen{animation:fdpLiPen 3s ease-in-out infinite}',
+    '@keyframes fdpLiPen{0%,30%{transform:translate(0,0)}55%{transform:translate(4px,0)}65%,100%{transform:translate(0,0)}}',
+    '.fdp-li__line{stroke-dasharray:12;animation:fdpLiLine 3s ease-in-out infinite}',
+    '@keyframes fdpLiLine{0%,30%{stroke-dashoffset:12}55%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:12}}',
+    '.fdp-li--more circle{animation:fdpLiDot 2.8s ease-in-out infinite}',
+    '.fdp-li--more circle:nth-child(2){animation-delay:.15s}.fdp-li--more circle:nth-child(3){animation-delay:.3s}',
+    '@keyframes fdpLiDot{0%,30%,60%,100%{transform:translateY(0)}45%{transform:translateY(-3px)}}',
+    '@media (prefers-reduced-motion:reduce){.fdp-li *{animation:none !important}}'
   ].join('');
   document.head.appendChild(style);
 
@@ -294,6 +335,15 @@
   // ------------------------------------------------------------------ kaartjes
   function buildActions(li, name) {
     const kind = kindOf(name);
+    if (hotOn()) {
+      // Teststation: duidelijke namen met bewegende pictogrammen.
+      let mid = '';
+      if (kind === 'word' && officeOn()) mid = '<button type="button" class="fdp-act__btn fdp-act__btn--edit" data-office="edit">' + liveIcon.editText + '<span>' + t('editText') + '</span></button>';
+      if (kind === 'image' || (kind === 'pdf' && pdfPages(name) === 1)) mid = '<button type="button" class="fdp-act__btn fdp-act__btn--format" data-ui="impose">' + liveIcon.arrange + '<span>' + t('arrange') + '</span></button>';
+      return '<button type="button" class="fdp-act__print" data-ui="print">' + liveIcon.print + '<span>' + t('print') + '</span></button>'
+        + '<div class="fdp-act__row"><button type="button" class="fdp-act__btn" data-ui="view">' + liveIcon.view + '<span>' + t('view') + '</span></button>' + mid
+        + '<button type="button" class="fdp-act__more" data-ui="more" aria-label="' + t('more') + '">' + liveIcon.more + '<span>' + t('moreShort') + '</span></button></div>';
+    }
     let middle = '';
     if (kind === 'word' && officeOn()) middle = '<button type="button" class="fdp-act__btn fdp-act__btn--edit" data-office="edit">' + t('edit') + '</button>';
     if (kind === 'pdf' && hotOn()) {
@@ -312,7 +362,7 @@
     if (!box || box.getAttribute('data-key') !== key) {
       if (box) box.remove();
       box = document.createElement('div');
-      box.className = 'fdp-act';
+      box.className = 'fdp-act' + (hotOn() ? ' fdp-act--live' : '');
       box.setAttribute('data-key', key);
       box.innerHTML = buildActions(li, name);
       const row = li.querySelector('.file-actions-row');
