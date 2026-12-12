@@ -25,5 +25,8 @@ Logbestanden
 Kiosk:          C:\kiosk\kiosk-log.txt
 Direct printen: C:\kiosk\print\print-log.txt
 
-Printteller
-Zie de map Printerteller.
+Printerteller
+Wordt ingesteld bij Direct printen: plak de printersleutel als daarom gevraagd wordt
+(beheerpagina > Links voor de locaties > Printerkoppeling). Node.js is niet nodig.
+Op de printer moet SNMP aan staan (Canon: Instellingen > Netwerk > SNMP, community
+'public', alleen lezen). Logboek: C:\kiosk\print\printerteller-log.txt

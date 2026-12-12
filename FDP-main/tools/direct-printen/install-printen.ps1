@@ -187,11 +187,20 @@ try {
     # ------------------------------------------------------------------ script en instellingen
     Write-Step 'Printscript'
     Copy-Item -Force (Join-Path $here 'print-watcher.ps1') "$kioskDir\print-watcher.ps1"
+    Copy-Item -Force (Join-Path $here 'printer-teller.ps1') "$kioskDir\printer-teller.ps1"
+
+    # Printersleutel voor de printerteller (beheerpagina > Links voor de locaties > Printerkoppeling).
+    $oldKey = ''
+    if (Test-Path $configPath) { try { $oldKey = [string](Get-Content -Raw $configPath | ConvertFrom-Json).printerKey } catch { } }
+    $printerKey = [Microsoft.VisualBasic.Interaction]::InputBox("Printerteller: plak de printersleutel.`n`nTe vinden op de beheerpagina van de kiosk > Links voor de locaties > Printerkoppeling.`n`nLeeg laten = geen printerteller.", $titel, $oldKey).Trim()
     $config = [ordered]@{
         _uitleg = 'Direct printen (hot folders). Per printmap: printer = Windows-wachtrij, settings = SumatraPDF-instellingen. station leeg = uit C:\kiosk\station.txt. Na een wijziging: pc herstarten of de taak FD Kiosk Printen opnieuw starten.'
         server = $server
         station = ''
         printerIp = $ip
+        printerKey = $printerKey
+        snmpCommunity = 'public'
+        counterIntervalSeconds = 5
         root = $root
         sumatra = $sumatraExe
         maxAgeMinutes = 180
@@ -234,11 +243,30 @@ try {
     Start-ScheduledTask -TaskName $taskName
     Write-Ok "Taak '$taskName' staat klaar en is gestart."
 
+    # ------------------------------------------------------------------ Printerteller
+    Write-Step 'Printerteller'
+    $counterTask = 'FD Kiosk Printerteller'
+    $counterInfo = 'niet ingesteld (geen printersleutel)'
+    if ($printerKey) {
+        $counterAction = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
+            -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\kiosk\printer-teller.ps1"'
+        Register-ScheduledTask -TaskName $counterTask -Action $counterAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+        try { Stop-ScheduledTask -TaskName $counterTask -ErrorAction SilentlyContinue } catch { }
+        Start-ScheduledTask -TaskName $counterTask
+        # Een keer uitlezen om te laten zien of de printer antwoordt.
+        $test = & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$kioskDir\printer-teller.ps1" -Test 2>&1 | Out-String
+        $counterInfo = $test.Trim()
+        Write-Ok "Taak '$counterTask' gestart. $counterInfo"
+    } else {
+        Unregister-ScheduledTask -TaskName $counterTask -Confirm:$false -ErrorAction SilentlyContinue
+        Write-Warn 'Geen printersleutel: printerteller niet ingesteld.'
+    }
+
     if ($FromKiosk) {
-        Show-Info "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt"
+        Show-Info "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt`n`nPrinterteller: $counterInfo"
         exit 0
     }
-    $restart = Ask-YesNo "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt`n`nLet op: zet 'hotFolderPrint' aan voor dit station in stations.json (teststation staat al aan).`n`nChrome moet opnieuw starten om de downloadmap over te nemen. Pc nu herstarten?"
+    $restart = Ask-YesNo "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt`nPrinterteller: $counterInfo`n`nLet op: zet 'hotFolderPrint' aan voor dit station in stations.json (teststation staat al aan).`n`nChrome moet opnieuw starten om de downloadmap over te nemen. Pc nu herstarten?"
     if ($restart) { Restart-Computer -Force }
 } catch {
     Show-Error ("Installatie gestopt:`n`n" + $_.Exception.Message)

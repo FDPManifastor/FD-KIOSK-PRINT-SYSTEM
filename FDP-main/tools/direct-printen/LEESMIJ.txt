@@ -48,5 +48,14 @@ C:\kiosk\print-config.json: per map de wachtrij en de SumatraPDF-instellingen
 (paper=A4/A3, monochrome/color, simplex/duplexlong). Na een wijziging de pc
 herstarten.
 
+PRINTERTELLER (printjes tellen voor de kassa)
+De installer vraagt om de printersleutel (beheerpagina > Links voor de locaties >
+Printerkoppeling). Dan leest de taak "FD Kiosk Printerteller" elke 5 seconden de
+tellers van de printer van dit station uit en stuurt ze naar de kiosk. Node.js is
+niet nodig. Op de printer moet SNMP aan staan (Canon: Instellingen > Netwerk >
+SNMP, community 'public', alleen lezen).
+Testen:  powershell -ExecutionPolicy Bypass -File C:\kiosk\printer-teller.ps1 -Test
+Logboek: C:\kiosk\print\printerteller-log.txt
+
 VERWIJDEREN
 Dubbelklik op Verwijderen-printen.bat.

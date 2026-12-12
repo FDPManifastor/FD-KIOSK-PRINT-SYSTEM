@@ -6,12 +6,13 @@ Add-Type -AssemblyName System.Windows.Forms
 $titel = 'FD Kiosk - direct printen verwijderen'
 
 Unregister-ScheduledTask -TaskName 'FD Kiosk Printen' -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'FD Kiosk Printerteller' -Confirm:$false -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like '*print-watcher.ps1*' } |
+    Where-Object { $_.CommandLine -like '*print-watcher.ps1*' -or $_.CommandLine -like '*printer-teller.ps1*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
 
-foreach ($path in @('C:\kiosk\print', 'C:\kiosk\SumatraPDF', 'C:\kiosk\print-watcher.ps1', 'C:\kiosk\print-config.json')) {
+foreach ($path in @('C:\kiosk\print', 'C:\kiosk\SumatraPDF', 'C:\kiosk\print-watcher.ps1', 'C:\kiosk\printer-teller.ps1', 'C:\kiosk\print-config.json')) {
     if (Test-Path $path) { Remove-Item -Recurse -Force $path -ErrorAction SilentlyContinue }
 }
 
