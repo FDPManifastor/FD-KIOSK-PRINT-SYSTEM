@@ -1,14 +1,14 @@
 # FD Kiosk - verwijderen
-# Verwijdert de taak "FD Kiosk", de instellingen en C:\kiosk. Is direct printen
-# geinstalleerd, dan wordt dat ook verwijderd (de printerwachtrijen alleen als je dat bevestigt).
 $bron = $PSScriptRoot
 Write-Host ""
 Write-Host "=== FD Kiosk verwijderen ===" -ForegroundColor Cyan
 
+# Direct printen ook verwijderen (als het geinstalleerd is)
 $printen = Join-Path $bron "Direct-printen\uninstall-printen.ps1"
 if ((Test-Path $printen) -and (Test-Path "C:\kiosk\print-watcher.ps1")) { & $printen }
 
 if (Test-Path "$bron\stoppen.ps1") { & "$bron\stoppen.ps1" }
+
 Unregister-ScheduledTask -TaskName "FD Kiosk" -Confirm:$false -ErrorAction SilentlyContinue
 
 $lnk = Join-Path ([Environment]::GetFolderPath("CommonStartup")) "FD Kiosk.lnk"

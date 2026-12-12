@@ -1,30 +1,14 @@
-# FD Kiosk - bewaker
-# Houdt de kiosk-Chrome open: controleert elke 3 seconden of hij nog draait en
-# start hem anders opnieuw. Wacht na het opstarten eerst tot internet en de site
-# bereikbaar zijn. De stationpagina staat in C:\kiosk\station.txt.
-#
-# Chrome-opties: $chromeOpties hieronder.
-#  --start-maximized  gewoon venster met tabbladen (klanten kunnen terug vanuit Gmail e.d.)
-#  --kiosk            schermvullend zonder knoppen (vervang --start-maximized hierdoor)
-
+# FD Kiosk - houdt de kiosk-Chrome open op de stationpagina
+# Chrome start als gewoon venster met tabbladen (--start-maximized), zodat klanten
+# vanuit Gmail e.d. terug kunnen naar de kiosk. Schermvullend zonder knoppen:
+# vervang op de regel $chromeOpties --start-maximized door --kiosk.
 $map     = "C:\kiosk"
-$profiel = "C:\kiosk\chrome-profiel"
-$log     = "C:\kiosk\kiosk-log.txt"
+$profiel = "$map\chrome-profiel"
+$log     = "$map\kiosk-log.txt"
+$url     = (Get-Content "$map\station.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
+if (-not $url) { $url = "https://fd-kiosk-print-system.onrender.com/files_copy1.html" }
+$url = $url.Trim()
 
-function Log($tekst) {
-    try {
-        if ((Test-Path $log) -and ((Get-Item $log).Length -gt 1MB)) { Move-Item -Force $log "$log.old" }
-        "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $tekst" | Out-File $log -Append -Encoding UTF8
-    } catch { }
-}
-
-$url = "https://fd-kiosk-print-system.onrender.com/files_test_copy1.html"
-if (Test-Path "$map\station.txt") {
-    $regel = (Get-Content "$map\station.txt" | Select-Object -First 1)
-    if ($regel) { $url = $regel.Trim() }
-}
-
-# Chrome zoeken op de gebruikelijke plekken
 $chrome = @(
     "C:\Program Files\Google\Chrome\Application\chrome.exe",
     "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -32,37 +16,33 @@ $chrome = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if (-not $chrome) {
-    Log "Chrome niet gevonden"
+    "$(Get-Date) Chrome niet gevonden" | Out-File $log -Append
     exit
 }
 
-$chromeOpties = "--start-maximized `"$url`" --kiosk-printing --no-first-run --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
-
-# Wachten tot internet en de site bereikbaar zijn (maximaal 3 minuten)
-try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$tot = (Get-Date).AddMinutes(3)
-while ((Get-Date) -lt $tot) {
+# Wachten tot internet en de kiosk-site bereikbaar zijn (max. ca. 2 minuten).
+# Dit maakt de site op Render ook alvast wakker.
+for ($i = 0; $i -lt 24; $i++) {
     try {
-        Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -Method Head | Out-Null
+        Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5 | Out-Null
         break
     } catch {
         Start-Sleep -Seconds 5
     }
 }
 
-Log "Bewaker gestart ($url)"
+$chromeOpties = "--start-maximized `"$url`" --kiosk-printing --no-first-run --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
 
 while ($true) {
-    # Alleen kijken naar de kiosk-Chrome, niet naar een gewoon Chrome-venster
-    $kiosk = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" -ErrorAction SilentlyContinue |
+    $kiosk = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
              Where-Object { $_.CommandLine -like "*chrome-profiel*" }
 
     if (-not $kiosk) {
         try {
             Start-Process $chrome -ArgumentList $chromeOpties
-            Log "Kiosk gestart"
+            "$(Get-Date) Kiosk gestart: $url" | Out-File $log -Append
         } catch {
-            Log "Fout: $_"
+            "$(Get-Date) Fout: $_" | Out-File $log -Append
         }
     }
     Start-Sleep -Seconds 3

@@ -1,13 +1,13 @@
 FD KIOSK - INSTALLATIE
 ======================
 
-Installeren (per kiosk-pc)
+Installeren
 1. Zorg dat Google Chrome op de pc staat.
-2. Pak de zip uit (bijv. op het bureaublad of een USB-stick).
+2. Pak deze zip uit (bijv. op het bureaublad of een USB-stick).
 3. Dubbelklik op Installeren.bat en klik op "Ja" bij de beheerdersvraag.
    (Toont Windows "Windows heeft uw pc beschermd"? Klik op "Meer informatie" > "Toch uitvoeren".)
-4. Klik op de locatie (Amsterdam, Utrecht of Hoogvliet) en daarna op het station.
-5. Klik "Ja" bij automatisch aanmelden en volg de aanwijzingen.
+4. Klik op de locatie (Amsterdam, Utrecht of Hoogvliet) en daarna op het station (Copy 1, 2, ...).
+5. Klik "Ja" om automatisch aanmelden in te stellen en volg de aanwijzingen.
 6. Klik "Ja" bij Direct printen en vul het IP-adres van de printer van dit station in.
 7. Klik "Ja" om de pc te herstarten.
 
@@ -15,15 +15,15 @@ Onderhoud (kiosk tijdelijk sluiten)
 Ctrl+Alt+Del > Taakbeheer > Bestand > Nieuwe taak uitvoeren > C:\kiosk\Kiosk-stoppen.bat
 Na een herstart start de kiosk weer vanzelf.
 
-Ander station
-Draai Installeren.bat opnieuw en kies een ander station.
+Andere stationpagina
+Draai Installeren.bat opnieuw en kies een ander station, of pas C:\kiosk\station.txt aan en herstart de pc.
+
+Verwijderen
+Dubbelklik op Verwijderen.bat (verwijdert ook direct printen).
 
 Logbestanden
 Kiosk:          C:\kiosk\kiosk-log.txt
 Direct printen: C:\kiosk\print\print-log.txt
 
-Verwijderen
-Dubbelklik op Verwijderen.bat (verwijdert ook direct printen).
-
 Printteller
-Zie de map Printerteller in het installatiepakket.
+Zie de map Printerteller.

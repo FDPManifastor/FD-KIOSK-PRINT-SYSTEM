@@ -1,15 +1,4 @@
-# FD Kiosk - installatie (met visuele stationkeuze en direct printen)
-#
-# 1. Station kiezen (grote knoppen: locatie, daarna station)
-# 2. Bestanden naar C:\kiosk (bewaker, stoppen, station.txt)
-# 3. Taakplanner-taak "FD Kiosk" (start bij aanmelden)
-# 4. Chrome-achtergrondmodus uit, vegen vanaf de schermrand uit
-# 5. Automatisch aanmelden (netplwiz)
-# 6. Direct printen (printmappen, printerwachtrijen) - map Direct-printen
-# 7. Kiosk starten / pc herstarten
-#
-# Gestart door Installeren.bat (met beheerdersrechten). Opnieuw draaien mag altijd.
-
+# FD Kiosk - installatie (met visuele stationkeuze)
 $ErrorActionPreference = "Stop"
 $bron = $PSScriptRoot
 $map  = "C:\kiosk"
@@ -34,16 +23,12 @@ if (Test-Path "$map\station.txt") {
     $huidig = (Get-Content "$map\station.txt" | Select-Object -First 1)
 }
 
-function Vraag($tekst) {
-    return ([System.Windows.Forms.MessageBox]::Show($tekst, "FD Kiosk installatie", "YesNo", "Question") -eq "Yes")
-}
-
-# ---------- Keuzevenster ----------
-$blauw = [System.Drawing.Color]::FromArgb(30, 58, 138)
-$grijs = [System.Drawing.Color]::FromArgb(229, 231, 235)
+# ---------- Venster ----------
+$blauw  = [System.Drawing.Color]::FromArgb(30, 58, 138)
+$grijs  = [System.Drawing.Color]::FromArgb(229, 231, 235)
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "FD Kiosk installatie"
-$form.ClientSize = New-Object System.Drawing.Size(700, 460)
+$form.ClientSize = New-Object System.Drawing.Size(700, 430)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
@@ -74,7 +59,7 @@ function Maak-Tekst($tekst, $y, $grootte, $vet) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text = $tekst
     $l.Location = New-Object System.Drawing.Point(30, $y)
-    $l.Size = New-Object System.Drawing.Size(640, ($grootte * 2 + 12))
+    $l.Size = New-Object System.Drawing.Size(640, ($grootte * 2 + 10))
     $stijl = if ($vet) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }
     $l.Font = New-Object System.Drawing.Font("Segoe UI", $grootte, $stijl)
     return $l
@@ -88,40 +73,54 @@ function Kies($naam, $url) {
 
 function Toon-Locaties {
     $form.Controls.Clear()
-    $form.Controls.Add((Maak-Tekst "Welke locatie is deze kiosk?" 20 18 $true))
+    $form.Controls.Add((Maak-Tekst "Welke locatie is deze kiosk?" 25 18 $true))
+
     $x = 30
     foreach ($loc in $script:locaties.Keys) {
-        $k = Maak-Knop $loc $x 90 200 120 $true 18
+        $k = Maak-Knop $loc $x 90 200 160 $true 18
         $k.Tag = $loc
         $k.Add_Click({ Toon-Stations $this.Tag })
         $form.Controls.Add($k)
         $x += 220
     }
-    $test = Maak-Knop "Teststation" 30 240 200 60 $false 12
-    $test.Add_Click({ Kies "Teststation" "$basis/files_test_copy1.html" })
-    $form.Controls.Add($test)
-    $ander = Maak-Knop "Andere URL..." 250 240 200 60 $false 12
-    $ander.Add_Click({
-        $invoer = [Microsoft.VisualBasic.Interaction]::InputBox("Volledige URL van de stationpagina:", "Andere URL", "$basis/")
-        if (-not [string]::IsNullOrWhiteSpace($invoer)) { Kies "Andere URL" $invoer.Trim() }
+
+    $t = Maak-Knop "Teststation" 30 280 200 50 $false 12
+    $t.Add_Click({ Kies "Teststation" "$basis/files_test_copy1.html" })
+    $form.Controls.Add($t)
+
+    $a = Maak-Knop "Andere URL..." 250 280 200 50 $false 12
+    $a.Add_Click({
+        $u = [Microsoft.VisualBasic.Interaction]::InputBox("URL van de stationpagina:", "Andere URL", "$basis/")
+        if (-not [string]::IsNullOrWhiteSpace($u)) { Kies "Eigen URL" $u.Trim() }
     })
-    $form.Controls.Add($ander)
-    if ($huidig) { $form.Controls.Add((Maak-Tekst "Nu ingesteld: $huidig" 330 10 $false)) }
+    $form.Controls.Add($a)
+
+    if ($huidig) {
+        $l = Maak-Tekst "Nu ingesteld op deze pc: $huidig" 370 9 $false
+        $l.ForeColor = [System.Drawing.Color]::Gray
+        $form.Controls.Add($l)
+    }
 }
 
-function Toon-Stations($locatie) {
+function Toon-Stations($loc) {
     $form.Controls.Clear()
-    $form.Controls.Add((Maak-Tekst "$locatie - welk station?" 20 18 $true))
-    $paginas = $script:locaties[$locatie]
+    $form.Controls.Add((Maak-Tekst "$loc - welk station?" 25 18 $true))
+
+    $paginas = $script:locaties[$loc]
+    $x = 30
     for ($i = 0; $i -lt $paginas.Count; $i++) {
-        $kol = $i % 2
-        $rij = [math]::Floor($i / 2)
-        $k = Maak-Knop ("Copy " + ($i + 1)) (30 + $kol * 330) (80 + $rij * 110) 310 95 $true 18
-        $k.Tag = @("$locatie - Copy $($i + 1)", "$basis/$($paginas[$i])")
-        $k.Add_Click({ Kies $this.Tag[0] $this.Tag[1] })
+        $k = Maak-Knop ("Copy " + ($i + 1)) $x 90 145 160 $true 18
+        $k.Tag = "$loc|$i"
+        $k.Add_Click({
+            $deel = $this.Tag -split "\|"
+            $pagina = $script:locaties[$deel[0]][[int]$deel[1]]
+            Kies ("$($deel[0]) - Copy " + ([int]$deel[1] + 1)) "$basis/$pagina"
+        })
         $form.Controls.Add($k)
+        $x += 160
     }
-    $terug = Maak-Knop "< Terug" 30 380 160 55 $false 12
+
+    $terug = Maak-Knop "< Terug" 30 280 200 50 $false 12
     $terug.Add_Click({ Toon-Locaties })
     $form.Controls.Add($terug)
 }
@@ -130,14 +129,24 @@ Toon-Locaties
 [void]$form.ShowDialog()
 
 if (-not $script:gekozenUrl) {
-    Write-Host "Geen station gekozen, installatie gestopt." -ForegroundColor Yellow
-    exit 1
+    Write-Host "Geen station gekozen - installatie afgebroken." -ForegroundColor Yellow
+    exit
 }
 $url = $script:gekozenUrl
-Write-Host "Gekozen: $($script:gekozenNaam) ($url)" -ForegroundColor Green
+Write-Host ""
+Write-Host "=== FD Kiosk installatie: $($script:gekozenNaam) ===" -ForegroundColor Cyan
+Write-Host "Pagina: $url"
+Write-Host ""
 
-# 2. Eventueel draaiende kiosk stoppen, bestanden plaatsen
+function Vraag($tekst) {
+    $r = [System.Windows.Forms.MessageBox]::Show($tekst, "FD Kiosk installatie", "YesNo", "Question")
+    return ($r -eq "Yes")
+}
+
+# 2. Eventueel draaiende kiosk stoppen
 if (Test-Path "$bron\stoppen.ps1") { & "$bron\stoppen.ps1" }
+
+# 3. Bestanden plaatsen
 New-Item -ItemType Directory -Path $map -Force | Out-Null
 Copy-Item "$bron\kiosk.ps1"   "$map\kiosk.ps1"   -Force
 Copy-Item "$bron\stoppen.ps1" "$map\stoppen.ps1" -Force
@@ -146,10 +155,9 @@ Set-Content -Path "$map\Kiosk-stoppen.bat" -Encoding ASCII -Value @(
     "@echo off",
     "powershell -NoProfile -ExecutionPolicy Bypass -File C:\kiosk\stoppen.ps1"
 )
-# De aangemelde gebruiker moet het logbestand kunnen schrijven.
-& icacls.exe $map /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null
 Write-Host "[OK] Bestanden geplaatst in $map" -ForegroundColor Green
 
+# 4. Chrome controleren
 $chrome = @(
     "C:\Program Files\Google\Chrome\Application\chrome.exe",
     "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -162,42 +170,47 @@ if ($chrome) {
     [void][System.Windows.Forms.MessageBox]::Show("Google Chrome is niet gevonden. Installeer Chrome voordat je de kiosk gebruikt.", "FD Kiosk installatie", "OK", "Warning")
 }
 
-# 3. Oude snelkoppelingen opruimen en taak in Taakplanner
+# 5. Oude snelkoppelingen opruimen (anders start de kiosk twee keer)
 $oud = Join-Path ([Environment]::GetFolderPath("Startup")) "Kiosk.lnk"
 if (Test-Path $oud) { Remove-Item $oud -Force }
 $oud = Join-Path ([Environment]::GetFolderPath("CommonStartup")) "FD Kiosk.lnk"
 if (Test-Path $oud) { Remove-Item $oud -Force }
 
+# Taak in Taakplanner: start bij aanmelden van elke gebruiker, zichtbaar in diens sessie
 $taakNaam = "FD Kiosk"
 Unregister-ScheduledTask -TaskName $taakNaam -Confirm:$false -ErrorAction SilentlyContinue
+
 $actie = New-ScheduledTaskAction `
     -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
     -Argument "-WindowStyle Hidden -ExecutionPolicy Bypass -File C:\kiosk\kiosk.ps1"
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $trigger.Delay = "PT10S"
-# S-1-5-32-545 = groep Gebruikers: draait als de aangemelde gebruiker
-$gebruikers = (New-Object System.Security.Principal.SecurityIdentifier("S-1-5-32-545")).Translate([System.Security.Principal.NTAccount]).Value
-$principal = New-ScheduledTaskPrincipal -GroupId $gebruikers -RunLevel Limited
+# S-1-5-32-545 = groep Gebruikers: draait als de aangemelde gebruiker ("alleen als aangemeld")
+$principal = New-ScheduledTaskPrincipal -GroupId "S-1-5-32-545" -RunLevel Limited
 $instellingen = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+
 Register-ScheduledTask -TaskName $taakNaam -Action $actie -Trigger $trigger `
     -Principal $principal -Settings $instellingen `
-    -Description "Houdt de FD Kiosk (Chrome) open" | Out-Null
-Write-Host "[OK] Taak 'FD Kiosk' in Taakplanner (start bij aanmelden)" -ForegroundColor Green
+    -Description "Houdt de FD Kiosk (Chrome kioskmodus) open" | Out-Null
+Write-Host "[OK] Taak 'FD Kiosk' toegevoegd aan Taakplanner (start bij aanmelden)" -ForegroundColor Green
 
-# 4. Chrome niet op de achtergrond laten doordraaien; vegen vanaf schermrand uit
+# 6. Chrome niet op de achtergrond laten doordraaien na sluiten
 $p = "HKLM:\SOFTWARE\Policies\Google\Chrome"
 New-Item -Path $p -Force | Out-Null
 New-ItemProperty -Path $p -Name "BackgroundModeEnabled" -Value 0 -PropertyType DWord -Force | Out-Null
 Write-Host "[OK] Chrome achtergrondmodus uitgeschakeld" -ForegroundColor Green
+
+# 7. Vegen vanaf de schermrand uitschakelen (touchscreen)
 $p = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\EdgeUI"
 New-Item -Path $p -Force | Out-Null
 New-ItemProperty -Path $p -Name "AllowEdgeSwipe" -Value 0 -PropertyType DWord -Force | Out-Null
 Write-Host "[OK] Vegen vanaf schermrand uitgeschakeld (na herstart)" -ForegroundColor Green
 
-# 5. Automatisch aanmelden
+# 8. Automatisch aanmelden
 if (Vraag "Automatisch aanmelden nu instellen?`n`nDan start de kiosk ook vanzelf na een herstart of stroomstoring.") {
+    # Zorgt dat het vinkje in netplwiz zichtbaar is
     $p = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device"
     New-Item -Path $p -Force | Out-Null
     New-ItemProperty -Path $p -Name "DevicePasswordLessBuildVersion" -Value 0 -PropertyType DWord -Force | Out-Null
@@ -207,22 +220,23 @@ if (Vraag "Automatisch aanmelden nu instellen?`n`nDan start de kiosk ook vanzelf
     Start-Process "netplwiz" -Wait
 }
 
-# 6. Direct printen (printmappen + printerwachtrijen)
+# 9. Direct printen (printmappen + printerwachtrijen), map Direct-printen
 $printen = Join-Path $bron "Direct-printen\install-printen.ps1"
-$printenOk = $false
 if (Test-Path $printen) {
     if (Vraag "Direct printen installeren?`n`nMaakt de printerwachtrijen en printmappen voor dit station. Je hebt het IP-adres van de printer nodig.") {
         & $printen -FromKiosk
-        $printenOk = ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq $null)
     }
 }
 
-# 7. Afronden
-Write-Host ""
-Write-Host "Klaar!" -ForegroundColor Cyan
-$tekst = "Installatie klaar voor: $($script:gekozenNaam)`n`nKiosk tijdelijk sluiten: Ctrl+Alt+Del > Taakbeheer > Bestand > Nieuwe taak > C:\kiosk\Kiosk-stoppen.bat`n`nDe pc nu herstarten? (aanbevolen)"
-if (Vraag $tekst) {
+# 10. Herstarten of nu starten
+if (Vraag "Pc nu herstarten? (aanbevolen)`n`nChrome neemt de printinstellingen pas na een herstart over. Kies Nee om de kiosk alleen te starten.") {
     Restart-Computer -Force
 } else {
     Start-ScheduledTask -TaskName $taakNaam
 }
+
+Write-Host ""
+Write-Host "Klaar!" -ForegroundColor Cyan
+[void][System.Windows.Forms.MessageBox]::Show(
+    "Installatie klaar voor: $($script:gekozenNaam)`n`nKiosk tijdelijk sluiten: Ctrl+Alt+Del > Taakbeheer > Bestand > Nieuwe taak > C:\kiosk\Kiosk-stoppen.bat",
+    "FD Kiosk installatie", "OK", "Information")
