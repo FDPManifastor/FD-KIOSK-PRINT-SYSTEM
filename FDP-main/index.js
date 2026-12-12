@@ -773,6 +773,10 @@ function printCopiesFor(folder) {
 
 // Direct printen via hot folders op de kiosk-pc (stations met "hotFolderPrint").
 // De kiosk downloadt de printklare PDF; het printscript op de pc print hem.
+// Versie van deze server (Render zet de commit in RENDER_GIT_COMMIT). Stations met
+// "autoUpdate" herladen de kioskpagina zodra er een nieuwe versie is en er geen sessie loopt.
+const appVersion = String(process.env.RENDER_GIT_COMMIT || Date.now());
+
 function hotFolderPrintFor(folder) {
   const settings = stationSetting(folder);
   return !!(settings && settings.hotFolderPrint && printFitFor(folder).length);
@@ -1491,7 +1495,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate) };
 
   if (!session) return { ...base, status: 'idle' };
 

@@ -320,12 +320,21 @@
     box.querySelector('[data-part="next"]').textContent = duration(price.msUntilNext);
   }
 
+  let loadedVersion = '';
   async function poll() {
     try {
       const response = await fetch('/station/status/' + encodeURIComponent(folder), { cache: 'no-store' });
       if (!response.ok) return;
       const data = await response.json();
       clockOffset = data.serverNow - Date.now();
+      // Nieuwe versie gedeployed? Herladen zodra er geen klant bezig is (stations met autoUpdate).
+      if (data.appVersion) {
+        if (!loadedVersion) loadedVersion = data.appVersion;
+        else if (data.autoUpdate && data.appVersion !== loadedVersion && data.status !== 'active' && data.status !== 'paused') {
+          window.location.reload();
+          return;
+        }
+      }
       const changed = !loaded || data.status !== station.status || data.startedAt !== station.startedAt;
       station = data;
       loaded = true;
