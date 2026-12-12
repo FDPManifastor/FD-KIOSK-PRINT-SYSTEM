@@ -747,7 +747,9 @@ app.get('/layout-pdf/:folder', async (req, res) => {
 // Passend op pagina (stations met "printFit" in stations.json, bv. ["a4","a3"]).
 // Het voorbeeldscherm stuurt de PDF die geprint gaat worden; terug komt dezelfde
 // PDF met elke pagina passend (en zo nodig gedraaid) op een A4- of A3-vel.
-// POST /fit-pdf/:folder?paper=a4|a3|original&copies=1..99&duplex=0|1   body: application/pdf
+// POST /fit-pdf/:folder?paper=a4|a3|original&copies=1..99   body: application/pdf
+// Met hotFolderPrint ook: duplex=1, scale=fit|actual, size=full|half|quarter (1/2/4 per vel),
+// pages=2-5 of 1,3,6-8. Antwoord-headers: X-Source-Pages, X-Printed-Sides, X-Paper-Sheets.
 // duplex=1: bij een oneven aantal pagina's een lege pagina na elk exemplaar, zodat
 // een nieuw exemplaar nooit op de achterkant van het vorige begint.
 // 'original' laat het formaat zoals het is en herhaalt alleen het aantal exemplaren.
@@ -784,7 +786,23 @@ app.post('/fit-pdf/:folder', express.raw({ type: 'application/pdf', limit: '150m
     return res.status(400).json({ error: 'Geen PDF ontvangen.' });
   }
   try {
-    const result = await pdfLayout.layout([{ buffer: req.body }], { paper, size: 'full', copies: copiesAllowed ? req.query.copies : 1, maxCopies: 99, collate: true, orient: 'auto', duplex: req.query.duplex === '1' });
+    // Extra keuzes (pagina's, ware grootte, pagina's per vel, dubbelzijdig): stations met hotFolderPrint.
+    const extra = hotFolderPrintFor(folder);
+    const size = extra && ['full', 'half', 'quarter'].includes(req.query.size) ? req.query.size : 'full';
+    const result = await pdfLayout.layout([{ buffer: req.body }], {
+      paper,
+      size,
+      copies: copiesAllowed ? req.query.copies : 1,
+      maxCopies: 99,
+      collate: true,
+      orient: 'auto',
+      duplex: extra && req.query.duplex === '1',
+      scale: extra && req.query.scale === 'actual' ? 'actual' : 'fit',
+      pages: extra ? String(req.query.pages || '') : ''
+    });
+    res.setHeader('X-Source-Pages', String(result.sourcePages));
+    res.setHeader('X-Printed-Sides', String(result.printedSides));
+    res.setHeader('X-Paper-Sheets', String(result.paperSheets));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Cache-Control', 'no-store');
     return res.end(result.buffer);

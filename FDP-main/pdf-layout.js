@@ -6,6 +6,10 @@
 //   opts.size:   'full' | 'half' | 'quarter'   (1, 2 of 4 vakken per vel)
 //   opts.copies: 1..8                           (elke pagina zo vaak)
 //   opts.orient: 'auto' | 'portrait' | 'landscape'
+//   opts.scale:  'fit' (passend in het vak) | 'actual' (ware grootte: nooit vergroten,
+//                alleen verkleinen als de pagina niet past)
+//   opts.pages:  '' (alle) of bijv. '2-5' / '1,3,6-8'  (welke pagina's van het bestand)
+//   opts.duplex: true = dubbelzijdig: elk exemplaar begint op een nieuw vel
 // Elke pagina komt in het volgende vrije vak (linksboven eerst); is het vel vol,
 // dan volgt een nieuw vel. Auto draait een pagina een kwartslag als hij dan
 // groter in het vak past. Tussen de vakken staan lichte snijlijnen.
@@ -60,7 +64,25 @@ function clampOptions(opts) {
   const orient = ['auto', 'portrait', 'landscape'].includes(opts.orient) ? opts.orient : 'auto';
   // collate: hele sets achter elkaar (1,2,3,1,2,3) in plaats van per pagina (1,1,2,2).
   // duplex: bij dubbelzijdig printen elk exemplaar op een even aantal vakken laten eindigen.
-  return { paper, size, copies, orient, collate: !!opts.collate, duplex: !!opts.duplex };
+  const scale = opts.scale === 'actual' ? 'actual' : 'fit';
+  const pages = typeof opts.pages === 'string' ? opts.pages.replace(/\s+/g, '') : '';
+  return { paper, size, copies, orient, collate: !!opts.collate, duplex: !!opts.duplex, scale, pages };
+}
+
+// '2-5' of '1,3,6-8' -> paginanummers (0-based) binnen 0..count-1, in volgorde. Leeg = alle.
+function selectPages(spec, count) {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (!spec) return all;
+  const chosen = [];
+  spec.split(',').forEach((part) => {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!m) return;
+    let from = parseInt(m[1], 10);
+    let to = m[2] ? parseInt(m[2], 10) : from;
+    if (from > to) [from, to] = [to, from];
+    for (let n = Math.max(1, from); n <= Math.min(count, to); n += 1) chosen.push(n - 1);
+  });
+  return chosen.length ? chosen : all;
 }
 
 function drawCutLines(page, sheetW, sheetH, grid) {
@@ -87,17 +109,22 @@ async function layout(items, rawOpts) {
 
   const out = await PDFDocument.create();
   const queue = [];
+  let sourcePages = 0;
   for (const item of items) {
     const src = await load(item.buffer);
-    const indices = src.getPageIndices();
+    sourcePages += src.getPageCount();
+    const indices = selectPages(opts.pages, src.getPageCount());
     const embedded = await out.embedPdf(src, indices);
     const entries = indices.map((index, i) => ({ page: embedded[i], geometry: pageGeometry(src.getPage(index)) }));
     if (opts.collate) {
+      const filler = { blank: true, geometry: entries[entries.length - 1].geometry };
       for (let n = 0; n < opts.copies; n += 1) {
         entries.forEach((entry) => queue.push(entry));
-        // Dubbelzijdig met een oneven aantal pagina's (alleen 1 vak per vel): lege achterkant.
-        if (opts.duplex && perSheet === 1 && entries.length % 2 === 1 && n < opts.copies - 1) {
-          queue.push({ blank: true, geometry: entries[entries.length - 1].geometry });
+        if (n === opts.copies - 1) break;
+        // Elk volgend exemplaar begint op een nieuw vel; bij dubbelzijdig ook op een nieuwe voorkant.
+        while (queue.length % perSheet !== 0) queue.push(filler);
+        if (opts.duplex && (queue.length / perSheet) % 2 === 1) {
+          for (let k = 0; k < perSheet; k += 1) queue.push(filler);
         }
       }
     } else {
@@ -108,6 +135,8 @@ async function layout(items, rawOpts) {
   if (!queue.length) throw new Error('Geen pagina\'s om te plaatsen.');
 
   let sheet = null;
+  let sheetHasContent = false;
+  let printedSides = 0;
   queue.forEach((entry, index) => {
     const slot = index % perSheet;
     if (original) {
@@ -118,9 +147,14 @@ async function layout(items, rawOpts) {
     }
     if (slot === 0) {
       sheet = out.addPage([sheetW, sheetH]);
-      if (perSheet > 1) drawCutLines(sheet, sheetW, sheetH, grid);
+      sheetHasContent = false;
     }
     if (entry.blank) return;
+    if (!sheetHasContent) {
+      sheetHasContent = true;
+      printedSides += 1;
+      if (perSheet > 1) drawCutLines(sheet, sheetW, sheetH, grid);
+    }
     const col = slot % grid.cols;
     const row = Math.floor(slot / grid.cols);
     const cellX = col * cellW;
@@ -140,9 +174,19 @@ async function layout(items, rawOpts) {
     } else if ((opts.orient === 'landscape') !== shownLandscape && g.shownWidth !== g.shownHeight) {
       extra = 90;
     }
-    const finalW = extra ? g.shownHeight : g.shownWidth;
-    const finalH = extra ? g.shownWidth : g.shownHeight;
-    const scale = fit(finalW, finalH);
+    let finalW = extra ? g.shownHeight : g.shownWidth;
+    let finalH = extra ? g.shownWidth : g.shownHeight;
+    if (opts.scale === 'actual' && !original) {
+      // Ware grootte: liever niet draaien; alleen draaien als hij dan wel op 100% past.
+      const fitsAsIs = g.shownWidth <= availW && g.shownHeight <= availH;
+      const fitsTurned = g.shownHeight <= availW && g.shownWidth <= availH;
+      if (fitsAsIs || !fitsTurned) {
+        extra = 0;
+        finalW = g.shownWidth;
+        finalH = g.shownHeight;
+      }
+    }
+    const scale = opts.scale === 'actual' && !original ? Math.min(1, fit(finalW, finalH)) : fit(finalW, finalH);
     const boxW = finalW * scale;
     const boxH = finalH * scale;
     // Midden in het vak.
@@ -161,9 +205,13 @@ async function layout(items, rawOpts) {
     sheet.drawPage(entry.page, { x, y, xScale: scale, yScale: scale, rotate: degrees(total) });
   });
 
+  const outPages = Math.ceil(queue.length / perSheet);
   return {
     buffer: Buffer.from(await out.save()),
-    sheets: Math.ceil(queue.length / perSheet),
+    sourcePages,
+    printedSides, // bedrukte kanten (zo telt de printer)
+    paperSheets: opts.duplex ? Math.ceil(outPages / 2) : outPages,
+    sheets: outPages,
     items: queue.length,
     options: opts
   };
