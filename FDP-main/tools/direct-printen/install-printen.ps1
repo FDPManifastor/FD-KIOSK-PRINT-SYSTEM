@@ -13,6 +13,8 @@
 # Wordt gestart door Installeren-printen.bat (met beheerdersrechten).
 # Opnieuw draaien mag altijd: bestaande onderdelen worden bijgewerkt.
 
+param([switch]$FromKiosk) # vanuit de kiosk-installer: daar wordt aan het eind herstart
+
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName Microsoft.VisualBasic
@@ -232,6 +234,10 @@ try {
     Start-ScheduledTask -TaskName $taskName
     Write-Ok "Taak '$taskName' staat klaar en is gestart."
 
+    if ($FromKiosk) {
+        Show-Info "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt"
+        exit 0
+    }
     $restart = Ask-YesNo "Direct printen is geinstalleerd voor station $station.`n`nPrinter $ip, 4 wachtrijen (FD ZW/KL Enkelzijdig/Dubbelzijdig).`nLogboek: $root\print-log.txt`n`nLet op: zet 'hotFolderPrint' aan voor dit station in stations.json (teststation staat al aan).`n`nChrome moet opnieuw starten om de downloadmap over te nemen. Pc nu herstarten?"
     if ($restart) { Restart-Computer -Force }
 } catch {
