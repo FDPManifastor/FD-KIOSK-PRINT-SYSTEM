@@ -2,6 +2,16 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.13-3",
+      "date": "2026-12-13",
+      "title": "Printscripts onzichtbaar en zelfherstellend",
+      "pc": true,
+      "items": [
+        "Printen, printerteller en kiosk-bewaker starten zonder zwart venster (dat kon per ongeluk gesloten worden, dan stopte het printen)",
+        "Taakplanner probeert Printen en Printerteller elke 5 minuten opnieuw te starten als ze gestopt zijn"
+      ]
+    },
+    {
       "version": "2026.12.13-2",
       "date": "2026-12-13",
       "title": "Printerteller: ook SNMP v1",

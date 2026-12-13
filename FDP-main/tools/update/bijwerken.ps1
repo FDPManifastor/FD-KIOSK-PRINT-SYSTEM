@@ -29,6 +29,28 @@ try {
         }
     }
 
+    # Taken onzichtbaar laten starten (conhost --headless). Met Windows Terminal als
+    # standaard console kwam er anders een zwart venster; wie dat sloot, stopte het script.
+    $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $conhost = "$env:WINDIR\System32\conhost.exe"
+    $taskScripts = @{ 'FD Kiosk' = 'C:\kiosk\kiosk.ps1'; 'FD Kiosk Printen' = 'C:\kiosk\print-watcher.ps1'; 'FD Kiosk Printerteller' = 'C:\kiosk\printer-teller.ps1' }
+    foreach ($task in $taskScripts.Keys) {
+        $t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+        if (-not $t -or -not (Test-Path $conhost)) { continue }
+        $psArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $taskScripts[$task] + '"'
+        $action = New-ScheduledTaskAction -Execute $conhost -Argument ('--headless "' + $ps + '" ' + $psArgs)
+        $triggers = @($t.Triggers)
+        if ($task -ne 'FD Kiosk') {
+            # Bewaker: elke 5 minuten opnieuw proberen (draait hij al, dan gebeurt er niets).
+            $hasRepeat = $triggers | Where-Object { $_.Repetition -and $_.Repetition.Interval }
+            if (-not $hasRepeat) {
+                $triggers += New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
+            }
+        }
+        Set-ScheduledTask -TaskName $task -Action $action -Trigger $triggers | Out-Null
+        $done.Add("taak $task onzichtbaar")
+    }
+
     # Taken opnieuw starten zodat de nieuwe scripts draaien.
     foreach ($task in @('FD Kiosk Printen', 'FD Kiosk Printerteller')) {
         if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {

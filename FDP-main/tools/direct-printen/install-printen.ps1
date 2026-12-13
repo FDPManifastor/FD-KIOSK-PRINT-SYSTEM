@@ -227,13 +227,27 @@ try {
     Set-ItemProperty -Path $allow -Name '1' -Value $server
     Write-Ok "Downloads gaan automatisch naar $root\_Inbox (geldt na herstart van Chrome)."
 
+    function New-HiddenAction([string]$script) {
+        $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $conhost = "$env:WINDIR\System32\conhost.exe"
+        $psArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $script + '"'
+        if (Test-Path $conhost) {
+            return New-ScheduledTaskAction -Execute $conhost -Argument ('--headless "' + $ps + '" ' + $psArgs)
+        }
+        return New-ScheduledTaskAction -Execute $ps -Argument $psArgs
+    }
+
     # ------------------------------------------------------------------ Taakplanner
     Write-Step 'Taakplanner'
     $users = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')).Translate([System.Security.Principal.NTAccount]).Value
-    $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
-        -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\kiosk\print-watcher.ps1"'
-    $trigger = New-ScheduledTaskTrigger -AtLogOn
-    $trigger.Delay = 'PT15S'
+    # Onzichtbaar starten via conhost --headless: met Windows Terminal als standaard
+    # console verschijnt anders een zwart venster, en wie dat sluit stopt het script.
+    $action = New-HiddenAction 'C:\kiosk\print-watcher.ps1'
+    $logon = New-ScheduledTaskTrigger -AtLogOn
+    $logon.Delay = 'PT15S'
+    # Bewaker: elke 5 minuten opnieuw proberen (draait hij al, dan gebeurt er niets).
+    $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
+    $trigger = @($logon, $repeat)
     $principal = New-ScheduledTaskPrincipal -GroupId $users -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
@@ -249,8 +263,7 @@ try {
     $counterTask = 'FD Kiosk Printerteller'
     $counterInfo = 'niet ingesteld (geen printersleutel)'
     if ($printerKey) {
-        $counterAction = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
-            -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\kiosk\printer-teller.ps1"'
+        $counterAction = New-HiddenAction 'C:\kiosk\printer-teller.ps1'
         Register-ScheduledTask -TaskName $counterTask -Action $counterAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
         try { Stop-ScheduledTask -TaskName $counterTask -ErrorAction SilentlyContinue } catch { }
         Start-Sleep -Seconds 3

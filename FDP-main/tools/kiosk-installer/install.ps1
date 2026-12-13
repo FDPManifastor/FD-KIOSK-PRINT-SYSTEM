@@ -180,9 +180,10 @@ if (Test-Path $oud) { Remove-Item $oud -Force }
 $taakNaam = "FD Kiosk"
 Unregister-ScheduledTask -TaskName $taakNaam -Confirm:$false -ErrorAction SilentlyContinue
 
+# conhost --headless: geen zichtbaar consolevenster (Windows Terminal negeert -WindowStyle Hidden)
 $actie = New-ScheduledTaskAction `
-    -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
-    -Argument "-WindowStyle Hidden -ExecutionPolicy Bypass -File C:\kiosk\kiosk.ps1"
+    -Execute "$env:WINDIR\System32\conhost.exe" `
+    -Argument "--headless `"$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe`" -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\kiosk\kiosk.ps1"
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $trigger.Delay = "PT10S"
 # S-1-5-32-545 = groep Gebruikers: draait als de aangemelde gebruiker ("alleen als aangemeld")
