@@ -3,7 +3,10 @@
 //   node tools/fake-lightspeed.js [poort] [--fail 2]
 //
 // Start daarna de server met LIGHTSPEED_BASE_URL=http://127.0.0.1:4010 en
-// LIGHTSPEED_TOKEN=test. Vul in stations.json bij "lightspeed" de ID's in die
+// LIGHTSPEED_TOKEN=test. OAuth testen: laat LIGHTSPEED_TOKEN weg en zet
+// LIGHTSPEED_CLIENT_ID=x LIGHTSPEED_CLIENT_SECRET=y
+// LIGHTSPEED_AUTH_URL=http://127.0.0.1:4010/connect
+// LIGHTSPEED_REDIRECT_URL=http://localhost:3000/lightspeed/callback. Vul in stations.json bij "lightspeed" de ID's in die
 // dit script bij het starten toont. Elke bon wordt hier op het scherm getoond,
 // met een controle of de regels optellen tot de betaling.
 // --fail 2: de eerste 2 bonnen krijgen "503" (om de wachtrij te testen).
@@ -27,6 +30,13 @@ const ids = {
 };
 const productNames = { computer: 'Computergebruik', bwA4: 'Print zwart-wit A4', bwA3: 'Print zwart-wit A3', colorA4: 'Print kleur A4', colorA3: 'Print kleur A3' };
 const sales = new Map();
+// OAuth (nep): --prefix <naam> en --life <seconden> (geldigheid van een token).
+const domainPrefix = args.includes('--prefix') ? args[args.indexOf('--prefix') + 1] : 'fleiteroholdingbv';
+const tokenLifeSeconds = args.includes('--life') ? Number(args[args.indexOf('--life') + 1]) : 86400;
+let codeCount = 0;
+let tokenCount = 0;
+let currentAccess = null;
+let currentRefresh = null;
 let invoice = 1000;
 
 function send(res, status, body) {
@@ -55,8 +65,29 @@ http.createServer((req, res) => {
   let raw = '';
   req.on('data', (chunk) => { raw += chunk; });
   req.on('end', () => {
-    if (req.headers.authorization !== 'Bearer test') return send(res, 401, { error: 'Unauthorized' });
     const url = new URL(req.url, 'http://x');
+    // OAuth (nep): /connect keurt meteen goed en stuurt terug naar de redirect-URL.
+    if (url.pathname === '/connect') {
+      const back = new URL(url.searchParams.get('redirect_uri'));
+      back.searchParams.set('code', 'code-' + (++codeCount));
+      back.searchParams.set('domain_prefix', domainPrefix);
+      back.searchParams.set('state', url.searchParams.get('state') || '');
+      console.log('OAUTH: toegang gevraagd voor scopes: ' + url.searchParams.get('scope'));
+      res.writeHead(302, { Location: back.toString() });
+      return res.end();
+    }
+    if (url.pathname === '/api/1.0/token' && req.method === 'POST') {
+      const form = new URLSearchParams(raw);
+      const ok = form.get('grant_type') === 'authorization_code'
+        ? /^code-\d+$/.test(form.get('code') || '')
+        : form.get('grant_type') === 'refresh_token' && form.get('refresh_token') === currentRefresh;
+      if (!ok || !form.get('client_id') || !form.get('client_secret')) return send(res, 400, { error: 'invalid_grant' });
+      currentAccess = 'access-' + (++tokenCount);
+      currentRefresh = 'refresh-' + tokenCount;
+      console.log('OAUTH: token uitgegeven (' + form.get('grant_type') + '), geldig ' + tokenLifeSeconds + ' s');
+      return send(res, 200, { access_token: currentAccess, token_type: 'Bearer', expires: Math.floor(Date.now() / 1000) + tokenLifeSeconds, expires_in: tokenLifeSeconds, refresh_token: currentRefresh, domain_prefix: domainPrefix, scope: 'sales:read sales:write' });
+    }
+    if (req.headers.authorization !== 'Bearer test' && !(currentAccess && req.headers.authorization === 'Bearer ' + currentAccess)) return send(res, 401, { error: 'Unauthorized' });
     const m = url.pathname.match(/^\/api\/([^/]+)\/(\w+)(?:\/([^/]+))?$/);
     if (!m) return send(res, 404, { error: 'Not found' });
     const [, , resource, id] = m;

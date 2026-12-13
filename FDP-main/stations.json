@@ -47,9 +47,11 @@
     { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCopies": true, "printCounting": true, "analytics": true, "safePreview": true, "linkGuard": true, "hotFolderPrint": true, "autoUpdate": true, "lightspeedSync": true, "lightspeedRegister": "test" }
   ],
   "lightspeed": {
-    "_uitleg": "Koppeling met Lightspeed Retail (X-Series): bij 'Betaald' komt de sessie als bon in Lightspeed. Alleen voor stations met lightspeedSync: true. Token en domein staan NIET hier maar in de omgeving (LIGHTSPEED_TOKEN, LIGHTSPEED_DOMAIN_PREFIX). De ID's hieronder zijn op te zoeken via /beheer/<sleutel>/lightspeed. saleState 'closed' = afgeronde bon met betaling (PIN/contant kiest het personeel); 'parked' = geparkeerde bon die op de kassa wordt afgerekend. registers: kassa per locatie (sleutel = location, of lightspeedRegister van het station).",
+    "_uitleg": "Koppeling met Lightspeed Retail (X-Series): bij 'Betaald' komt de sessie als bon in Lightspeed. Alleen voor stations met lightspeedSync: true. Inloggen gaat via OAuth: Client ID en Client Secret staan NIET hier maar in Render (LIGHTSPEED_CLIENT_ID, LIGHTSPEED_CLIENT_SECRET); daarna eenmalig 'Verbind met Lightspeed' op de Lightspeed-pagina. domainPrefix: alleen dit Lightspeed-account mag gekoppeld worden. redirectUrl: moet exact gelijk zijn aan de redirect-URL van de applicatie in het Developer Portal. De ID's hieronder zijn op te zoeken via /beheer/<sleutel>/lightspeed. saleState 'closed' = afgeronde bon met betaling (PIN/contant kiest het personeel); 'parked' = geparkeerde bon die op de kassa wordt afgerekend. registers: kassa per locatie (sleutel = location, of lightspeedRegister van het station).",
+    "domainPrefix": "fleiteroholdingbv",
+    "redirectUrl": "https://fd-kiosk-print-system.onrender.com/lightspeed/callback",
     "apiVersion": "2026-10",
-    "saleState": "closed",
+    "saleState": "parked",
     "taxRatePercent": 21,
     "userId": "",
     "taxId": "",

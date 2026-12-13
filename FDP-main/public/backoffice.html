@@ -113,7 +113,7 @@
      const skip = result.status === 'skipped';
      lsMessage.className = 'mb-4 rounded-xl px-4 py-3 text-sm font-bold text-white ' + (ok ? 'bg-emerald-600' : (skip ? 'bg-zinc-700' : 'bg-red-700'));
      lsMessage.textContent = ok
-      ? '🧾 Bon in Lightspeed: ' + result.name + ' ' + euro(result.totalCents) + (result.invoiceNumber ? ' · bonnummer ' + result.invoiceNumber : '')
+      ? (result.parked ? '🧾 Bon staat klaar op de kassa: ' : '🧾 Bon in Lightspeed: ') + result.name + ' ' + euro(result.totalCents) + (result.invoiceNumber ? ' · bonnummer ' + result.invoiceNumber : '')
       : (skip ? 'Geen bon naar Lightspeed: ' + result.reason
        : '⚠ Bon niet in Lightspeed (' + result.name + ' ' + euro(result.totalCents || 0) + '): ' + result.error + (result.status === 'retrying' ? ' · wordt elke minuut opnieuw geprobeerd' : ''));
      clearTimeout(lsTimer);
@@ -123,6 +123,9 @@
     function paidButtons(station) {
      const ls = station.lightspeed;
      const cls = 'rounded-lg bg-zinc-800 hover:bg-zinc-900 text-white font-bold py-3';
+     if (ls && station.costCents > 0 && ls.state === 'parked') {
+      return '<button data-action="reset" data-folder="' + station.folder + '" class="' + cls + '">Naar kassa, vrijmaken</button>';
+     }
      if (ls && station.costCents > 0 && ls.payments && ls.payments.length > 1) {
       return ls.payments.map(function (p) {
        return '<button data-action="reset" data-payment="' + p + '" data-folder="' + station.folder + '" class="' + cls + '">Betaald ' + (p === 'pin' ? 'PIN' : p) + '</button>';
@@ -236,7 +239,7 @@
        + '<button data-action="start" data-folder="' + station.folder + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3">Nieuwe klant</button>'
        + '</div>'
        + (station.lightspeed && station.costCents > 0 ? '<p class="text-xs font-semibold ' + (station.lightspeed.ready ? 'text-zinc-500' : 'text-amber-700') + '">'
-        + (station.lightspeed.ready ? '🧾 Bij Betaald gaat de bon naar Lightspeed' : '⚠ Lightspeed nog niet ingesteld · bon komt in de wachtrij') + '</p>' : '');
+        + (station.lightspeed.ready ? (station.lightspeed.state === 'parked' ? '🧾 Naar kassa zet de bon klaar in Lightspeed' : '🧾 Bij Betaald gaat de bon naar Lightspeed') : '⚠ Lightspeed nog niet ingesteld · bon komt in de wachtrij') + '</p>' : '');
      }
 
      return '<article class="rounded-2xl bg-white p-5 shadow-md space-y-4">'

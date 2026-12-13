@@ -59,7 +59,16 @@ function stationSetting(folder) {
   return stationSettings.get(folder) || null;
 }
 // Lightspeed-koppeling (bon bij "Betaald"); zie lightspeed.js.
-const lightspeed = createLightspeed({ config: stationConfig.lightspeed || {}, stationSetting, dataDir: 'uploads' });
+// De OAuth-toegang staat in Neon (LIGHTSPEED_DATABASE_URL of dezelfde database
+// als de analyse), zodat die een deploy overleeft.
+const lightspeedDatabaseUrl = (process.env.LIGHTSPEED_DATABASE_URL || process.env.ANALYTICS_DATABASE_URL || '').trim();
+let lightspeedSql = null;
+try {
+  if (lightspeedDatabaseUrl) lightspeedSql = setupAnalytics.createNeonClient(lightspeedDatabaseUrl);
+} catch (error) {
+  console.warn('Lightspeed: database-adres ongeldig, toegang wordt in uploads/ bewaard:', error.message);
+}
+const lightspeed = createLightspeed({ config: stationConfig.lightspeed || {}, stationSetting, dataDir: 'uploads', sql: lightspeedSql });
 const maxUploadFilesPerRequest = 50;
 const accessLinkTtlMs = 10 * 60 * 1000;
 const supportedUploadExtensions = new Set(['.pdf', '.doc', '.docx', '.txt', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.avif', '.heic', '.heif']);
@@ -2245,25 +2254,79 @@ app.post('/backoffice/api/lightspeed/:id/cancel', (req, res) => {
   return res.json({ ok: true, job });
 });
 
-// Beheerpagina Lightspeed (alleen eigenaar): stand, ID's opzoeken, wachtrij.
-app.get('/beheer/:key/lightspeed', (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return sendInvalidLink(res);
+// Beheerpagina Lightspeed: stand, verbinden (OAuth), ID's opzoeken, wachtrij.
+// Bereikbaar via de beheerlink (/beheer/<sleutel>/lightspeed) en via Admin
+// (/admin/lightspeed); beide vragen het beheerwachtwoord als dat is ingesteld.
+function lightspeedPageRoutes(base, guardPage, pathFor) {
+  app.get(base + '/lightspeed', (req, res) => {
+    if (!guardPage(req, res)) return;
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return res.sendFile(path.join(__dirname, 'views', 'lightspeed.html'));
+  });
+
+  app.get(base + '/lightspeed/lookup', async (req, res) => {
+    if (!guardPage(req, res)) return;
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      return res.json(await lightspeed.lookup(String((req.query && req.query.name) || '').slice(0, 80)));
+    } catch (error) {
+      return res.status(502).json({ error: error.message });
+    }
+  });
+
+  // "Verbind met Lightspeed": door naar Lightspeed om de toegang goed te keuren.
+  app.get(base + '/lightspeed/connect', (req, res) => {
+    if (!guardPage(req, res)) return;
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      return res.redirect(302, lightspeed.beginConnect(pathFor(req) + '/lightspeed'));
+    } catch (error) {
+      return res.status(400).send(lightspeedMessagePage('Verbinden kan nog niet', error.message, pathFor(req) + '/lightspeed'));
+    }
+  });
+
+  app.post(base + '/lightspeed/disconnect', async (req, res) => {
+    if (!guardPage(req, res)) return;
+    try {
+      await lightspeed.disconnect();
+      return res.json({ ok: true });
+    } catch (error) {
+      return res.status(502).json({ error: error.message });
+    }
+  });
+}
+
+function lightspeedMessagePage(title, message, back) {
+  const esc = (text) => String(text || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="robots" content="noindex, nofollow"><title>Lightspeed</title>'
+    + '<style>body{margin:0;font-family:system-ui,sans-serif;background:#f4f4f5;display:flex;min-height:100vh;align-items:center;justify-content:center}'
+    + 'div{background:#fff;padding:28px;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.08);width:min(460px,92vw)}'
+    + 'h1{margin:0 0 8px;color:#dc2626;font-size:1.4rem}p{margin:0 0 16px;color:#3f3f46}'
+    + 'a{display:inline-block;font-weight:800;padding:10px 16px;border-radius:12px;background:#27272a;color:#fff;text-decoration:none}</style></head><body>'
+    + '<div><h1>' + esc(title) + '</h1><p>' + esc(message) + '</p><a href="' + esc(safeNext(back)) + '">Terug</a></div></body></html>';
+}
+
+lightspeedPageRoutes('/beheer/:key', (req, res) => requireOwnerPage(req, res), (req) => '/beheer/' + encodeURIComponent(req.params.key));
+lightspeedPageRoutes('/admin', (req, res) => requirePasswordPage(req, res), () => '/admin');
+
+// Hier komt de beheerder terug nadat de toegang in Lightspeed is goedgekeurd.
+// De pagina zelf is open; alleen een koppelpoging die een ingelogde beheerder
+// zojuist is gestart (eenmalige 'state') wordt geaccepteerd.
+app.get('/lightspeed/callback', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  return res.sendFile(path.join(__dirname, 'views', 'lightspeed.html'));
-});
-
-app.get('/beheer/:key/lightspeed/lookup', async (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return res.status(404).json({ error: 'Link niet geldig.' });
-  res.setHeader('Cache-Control', 'no-store');
-  try {
-    return res.json(await lightspeed.lookup(String((req.query && req.query.name) || '').slice(0, 80)));
-  } catch (error) {
-    return res.status(502).json({ error: error.message });
-  }
+  const query = {};
+  ['state', 'code', 'domain_prefix', 'error'].forEach((name) => {
+    if (typeof req.query[name] === 'string') query[name] = req.query[name].slice(0, 2000);
+  });
+  const result = await lightspeed.completeConnect(query);
+  if (result.ok) return res.redirect(303, safeNext(result.returnTo) + '?verbonden=1');
+  return res.status(400).send(lightspeedMessagePage('Verbinden met Lightspeed is niet gelukt', result.error, result.returnTo));
 });
 
 // Browser page

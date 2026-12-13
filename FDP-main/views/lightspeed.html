@@ -47,6 +47,10 @@
   <script>
    (function () {
     const key = decodeURIComponent((location.pathname.match(/^\/beheer\/([^/]+)\/lightspeed/) || [])[1] || '');
+    // Deze pagina staat onder /beheer/<sleutel>/lightspeed of /admin/lightspeed.
+    const base = location.pathname.replace(/\/lightspeed\/?$/, '');
+    const justConnected = /[?&]verbonden=1/.test(location.search);
+    if (justConnected) history.replaceState(null, '', location.pathname);
     const statusBox = document.getElementById('status');
     const jobsBox = document.getElementById('jobs');
     const lookupBox = document.getElementById('lookup');
@@ -71,8 +75,7 @@
       const data = await api('/backoffice/api/lightspeed');
       const c = data.configured;
       statusBox.innerHTML = '<ul class="space-y-1">'
-       + '<li>Domein: ' + (c.domainPrefix ? '<code>' + esc(c.domainPrefix) + '.retail.lightspeed.app</code>' : (c.baseUrl ? 'test-URL' : '<b class="text-red-700">niet ingesteld</b>')) + '</li>'
-       + '<li>Token: ' + (c.token ? '✓ ingesteld' : '<b class="text-red-700">niet ingesteld</b>') + '</li>'
+       + connectionHtml(data.connection || {}, c)
        + '<li>API-versie <code>' + esc(c.apiVersion) + '</code> · bon ' + (c.saleState === 'parked' ? 'geparkeerd (afrekenen op de kassa)' : 'afgerond met betaling') + ' · BTW ' + esc(c.taxRatePercent) + '%</li>'
        + '<li>Betaalwijzen: ' + (data.payments.length ? data.payments.map(esc).join(', ') : '—') + '</li>'
        + '</ul>'
@@ -101,6 +104,48 @@
      }
     }
 
+    function connectionHtml(n, c) {
+     if (n.mode === 'token') {
+      return '<li>Account: ' + (c.domainPrefix ? '<code>' + esc(c.domainPrefix) + '.retail.lightspeed.app</code>' : (c.baseUrl ? 'test-URL' : '<b class="text-red-700">niet ingesteld</b>')) + '</li>'
+       + '<li>Inloggen: vast token (<code>LIGHTSPEED_TOKEN</code>)</li>';
+     }
+     const connectBtn = function (label) {
+      return '<a href="' + esc(base) + '/lightspeed/connect" class="inline-block rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 text-sm">' + label + '</a>';
+     };
+     if (!n.clientConfigured) {
+      return '<li><b class="text-red-700">Nog niet klaar om te verbinden.</b> Zet in Render <code>LIGHTSPEED_CLIENT_ID</code> en <code>LIGHTSPEED_CLIENT_SECRET</code> (uit het Lightspeed Developer Portal, applicatie FDP Kiosk).</li>';
+     }
+     let html = '';
+     if (n.connected) {
+      html += '<li><b class="text-emerald-700">✓ Verbonden</b> met <code>' + esc(n.domainPrefix) + '.retail.lightspeed.app</code>' + (n.connectedAt ? ' sinds ' + when(n.connectedAt) : '') + '</li>'
+       + '<li>Toegang wordt vanzelf ververst' + (n.expiresAt ? ' (huidige geldig tot ' + when(n.expiresAt) + ')' : '') + '</li>'
+       + '<li class="pt-1">' + connectBtn('Opnieuw verbinden') + ' <button id="disconnect-btn" class="rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-bold px-4 py-2 text-sm">Verbinding verbreken</button></li>';
+     } else {
+      html += '<li><b class="text-red-700">' + (n.needsReconnect ? 'Toegang verlopen of ingetrokken.' : 'Nog niet verbonden.') + '</b>'
+       + (n.expectedPrefix ? ' Account: <code>' + esc(n.expectedPrefix) + '.retail.lightspeed.app</code>' : '') + '</li>'
+       + '<li class="pt-1">' + connectBtn(n.needsReconnect ? 'Opnieuw verbinden met Lightspeed' : 'Verbind met Lightspeed') + '</li>'
+       + '<li class="text-zinc-500">Je gaat naar Lightspeed, logt in als beheerder en keurt de toegang goed. Daarna kom je hier terug.</li>';
+     }
+     if (n.error) html += '<li class="text-red-700">' + esc(n.error) + '</li>';
+     if (n.storage === 'file') html += '<li class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900">Let op: de toegang wordt niet in de database bewaard (geen <code>ANALYTICS_DATABASE_URL</code> of <code>LIGHTSPEED_DATABASE_URL</code>). Na een deploy moet je opnieuw verbinden.</li>';
+     if (justConnected && n.connected) html = '<li class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 font-semibold text-emerald-900">Gelukt: de kiosk is verbonden met Lightspeed.</li>' + html;
+     return html;
+    }
+
+    statusBox.addEventListener('click', async function (event) {
+     const btn = event.target.closest('#disconnect-btn');
+     if (!btn) return;
+     if (!window.confirm('Verbinding met Lightspeed verbreken? Bonnen gaan dan niet meer naar de kassa tot je opnieuw verbindt.')) return;
+     btn.disabled = true;
+     try {
+      const response = await fetch(base + '/lightspeed/disconnect', { method: 'POST', cache: 'no-store' });
+      if (!response.ok) throw new Error('Status ' + response.status);
+     } catch (error) {
+      window.alert('Verbreken mislukt: ' + error.message);
+     }
+     load();
+    });
+
     function table(title, rows, fields) {
      if (!Array.isArray(rows)) return '<div><h3 class="font-extrabold">' + title + '</h3><p class="text-red-700">' + esc(rows && rows.error) + '</p></div>';
      if (!rows.length) return '<div><h3 class="font-extrabold">' + title + '</h3><p class="text-zinc-500">Niets gevonden.</p></div>';
@@ -120,8 +165,8 @@
      lookupBox.textContent = 'Bezig met opzoeken...';
      try {
       const name = document.getElementById('product-name').value.trim();
-      const response = await fetch('/beheer/' + encodeURIComponent(key) + '/lightspeed/lookup' + (name ? '?name=' + encodeURIComponent(name) : ''), { cache: 'no-store' });
-      const data = await response.json();
+      const response = await fetch(base + '/lightspeed/lookup' + (name ? '?name=' + encodeURIComponent(name) : ''), { cache: 'no-store' });
+      const data = await response.json().catch(function () { throw new Error('Sessie verlopen. Ververs de pagina en log opnieuw in.'); });
       if (data.error) throw new Error(data.error);
       lookupBox.innerHTML = table("Kassa's (registers → <code>registers</code>)", data.registers, ['name', 'id', 'outlet_id'])
        + table('Winkels (outlets)', data.outlets, ['name', 'id'])

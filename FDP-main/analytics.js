@@ -399,3 +399,5 @@ module.exports = function setupAnalytics(app, deps) {
 
   return { flush };
 };
+
+module.exports.createNeonClient = createNeonClient;

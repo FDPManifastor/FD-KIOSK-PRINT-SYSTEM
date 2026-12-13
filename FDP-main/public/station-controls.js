@@ -160,6 +160,8 @@
   function paidButtons(folder, station, free) {
     const ls = station.lightspeed;
     if (!ls || !(station.costCents > 0)) return button('reset', folder, 'st-clear', free ? 'Vrijmaken' : 'Betaald');
+    // Geparkeerde bon: de klant rekent af op de kassa, daar kies je PIN of contant.
+    if (ls.state === 'parked') return button('reset', folder, 'st-paid', 'Naar kassa');
     if (ls.payments && ls.payments.length > 1) {
       return ls.payments.map(function (p) { return button('reset', folder, 'st-paid', paymentLabels[p] || ('Betaald ' + p), p); }).join('');
     }
@@ -170,7 +172,8 @@
     const ls = station.lightspeed;
     if (!ls || !(station.costCents > 0)) return '';
     if (!ls.ready) return '<p class="st-ls st-ls--warn">⚠ Lightspeed nog niet ingesteld · bon komt in de wachtrij</p>';
-    return '<p class="st-ls">🧾 Bij Betaald gaat de bon naar Lightspeed' + (ls.state === 'parked' ? ' (geparkeerd, afrekenen op de kassa)' : '') + '</p>';
+    if (ls.state === 'parked') return '<p class="st-ls">🧾 Naar kassa zet de bon klaar in Lightspeed · afrekenen op de kassa</p>';
+    return '<p class="st-ls">🧾 Bij Betaald gaat de bon naar Lightspeed</p>';
   }
 
   // Klant drukte zelf op "Ik ben klaar" en is nog niet afgerekend.
@@ -245,7 +248,7 @@
 
     panels.forEach(function (panel, folder) {
       const station = stations.get(folder);
-      const layoutKey = station ? station.status + '-' + station.startedAt + '-' + (station.pausedAt || '') + (station.pausedBy || '') + (station.stoppedBy || '') + (station.free ? '-free' : '') + (station.lightspeed ? '-ls' + (station.costCents > 0) + station.lightspeed.ready + (station.lightspeed.payments || []).join() : '') : 'disabled';
+      const layoutKey = station ? station.status + '-' + station.startedAt + '-' + (station.pausedAt || '') + (station.pausedBy || '') + (station.stoppedBy || '') + (station.free ? '-free' : '') + (station.lightspeed ? '-ls' + (station.costCents > 0) + station.lightspeed.ready + (station.lightspeed.payments || []).join() + station.lightspeed.state : '') : 'disabled';
       if (panel.layout !== layoutKey) {
         const layout = layoutFor(folder, station);
         panel.el.className = layout.cls;
@@ -464,7 +467,7 @@
     let cls = 'st-lsnote__item';
     let text;
     if (result.status === 'sent') {
-      text = '🧾 Bon in Lightspeed: ' + escapeHtml(result.name) + ' ' + euro(result.totalCents) + (result.payment ? ' · ' + (result.payment === 'pin' ? 'PIN' : escapeHtml(result.payment)) : '')
+      text = (result.parked ? '🧾 Bon staat klaar op de kassa: ' : '🧾 Bon in Lightspeed: ') + escapeHtml(result.name) + ' ' + euro(result.totalCents) + (result.payment ? ' · ' + (result.payment === 'pin' ? 'PIN' : escapeHtml(result.payment)) : '')
         + '<small>' + (result.invoiceNumber ? 'Bonnummer ' + escapeHtml(result.invoiceNumber) + ' · ' : '') + result.lines.length + ' regel' + (result.lines.length === 1 ? '' : 's') + '</small>';
     } else if (result.status === 'skipped') {
       cls += ' st-lsnote__item--skip';

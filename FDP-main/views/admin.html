@@ -84,6 +84,13 @@
     <div class="key"><a id="report" href="/rapport" style="text-decoration:none"><button type="button" style="background:#dc2626;color:#fff">&#128202; Dagoverzicht openen</button></a></div>
    </section>
 
+   <!-- Lightspeed -->
+   <section class="card">
+    <h2>Lightspeed-kassa</h2>
+    <p class="muted">Bonnen van de kiosk naar de kassa: verbinden met Lightspeed, ID's opzoeken en de laatste bonnen.</p>
+    <div class="key"><a id="lightspeed" href="/admin/lightspeed" style="text-decoration:none"><button type="button" style="background:#dc2626;color:#fff">&#129534; Lightspeed-koppeling openen</button></a></div>
+   </section>
+
    <!-- 2. Printersleutel -->
    <section class="card">
     <h2>Printersleutel</h2>
@@ -114,6 +121,7 @@
   (function () {
     var A = window.FDPAdmin || {};
     var base = A.base || '/admin';
+    document.getElementById('lightspeed').href = base + '/lightspeed';
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
     document.getElementById('back').href = A.back || '/';
