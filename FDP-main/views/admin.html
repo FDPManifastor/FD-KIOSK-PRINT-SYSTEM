@@ -106,11 +106,11 @@
   <script>
   (function () {
     var A = window.FDPAdmin || {};
-    var base = '/beheer/' + encodeURIComponent(A.key || '');
+    var base = A.base || '/admin';
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-    document.getElementById('back').href = base;
-    if (A.passwordOn) { var lo = document.getElementById('logout'); lo.href = base + '/logout'; lo.style.display = 'inline-block'; }
+    document.getElementById('back').href = A.back || '/';
+    if (A.passwordOn) { var lo = document.getElementById('logout'); lo.href = '/logout'; lo.style.display = 'inline-block'; }
     document.getElementById('version').textContent = A.version ? 'versie ' + A.version : '';
     document.getElementById('dl-install').href = base + '/download/FD-Kiosk-installatie.zip';
     document.getElementById('dl-update').href = base + '/download/FD-Kiosk-update.zip';

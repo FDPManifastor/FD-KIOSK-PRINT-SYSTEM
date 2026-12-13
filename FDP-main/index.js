@@ -1753,7 +1753,10 @@ function sendInvalidLink(res) {
 }
 
 // Startpagina: weer het volledige overzicht van alle stations, zonder inloggen.
-function sendStartPage(req, res) { return sendOverview(res, { key: '', role: 'open' }); }
+function sendStartPage(req, res) {
+  if (!hasOwnerSession(req)) return sendOwnerLogin(res, '/', '');
+  return sendOverview(res, { key: '', role: 'open', adminPath: '/admin', passwordOn: !!ownerPassword() });
+}
 app.get('/', sendStartPage);
 app.get('/index.html', sendStartPage);
 
@@ -1784,7 +1787,7 @@ function hasOwnerSession(req) {
   return sameSecret(signature, ownerCookieSignature(expires));
 }
 
-function sendOwnerLogin(res, key, message) {
+function sendOwnerLogin(res, next, message) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -1796,7 +1799,7 @@ function sendOwnerLogin(res, key, message) {
     + 'input{width:100%;box-sizing:border-box;font-size:1.1rem;padding:12px;border:2px solid #e4e4e7;border-radius:12px;margin-bottom:12px}'
     + 'button{width:100%;font-size:1.1rem;font-weight:800;padding:12px;border:0;border-radius:12px;background:#dc2626;color:#fff;cursor:pointer}'
     + '.err{color:#b91c1c;font-weight:700;margin:0 0 12px}</style></head><body>'
-    + '<form method="post" action="/beheer/' + encodeURIComponent(key) + '/login">'
+    + '<form method="post" action="/login"><input type="hidden" name="next" value="' + String(next || '/').replace(/[^A-Za-z0-9_\-\/.]/g, '') + '">'
     + '<h1>FD Printing Center</h1><p>Beheer - vul het wachtwoord in.</p>'
     + (message ? '<p class="err">' + message + '</p>' : '')
     + '<input type="password" name="password" autocomplete="current-password" autofocus required placeholder="Wachtwoord">'
@@ -1807,34 +1810,39 @@ function sendOwnerLogin(res, key, message) {
 function requireOwnerPage(req, res) {
   const access = accessForKey(req.params.key);
   if (!access || access.role !== 'owner') { sendInvalidLink(res); return false; }
-  if (!hasOwnerSession(req)) { sendOwnerLogin(res, req.params.key, ''); return false; }
+  if (!hasOwnerSession(req)) { sendOwnerLogin(res, req.originalUrl, ''); return false; }
   return true;
 }
 
-app.post('/beheer/:key/login', express.urlencoded({ extended: false, limit: '4kb' }), (req, res) => {
-  const access = accessForKey(req.params.key);
-  if (!access || access.role !== 'owner') return sendInvalidLink(res);
-  if (!ownerPassword()) return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+// Alleen een pad op deze site als terugadres na inloggen.
+function safeNext(value) {
+  const next = String(value || '/');
+  return /^\/[A-Za-z0-9_\-\/.]*$/.test(next) && !next.startsWith('//') ? next : '/';
+}
+
+app.post('/login', express.urlencoded({ extended: false, limit: '4kb' }), (req, res) => {
+  const next = safeNext(req.body && req.body.next);
+  if (!ownerPassword()) return res.redirect(303, next);
   const ip = String(req.get('x-forwarded-for') || req.ip || 'onbekend').split(',')[0].trim();
   const failure = loginFailures.get(ip);
-  if (failure && failure.until > Date.now()) return sendOwnerLogin(res, req.params.key, 'Te vaak fout. Probeer het over een minuut opnieuw.');
+  if (failure && failure.until > Date.now()) return sendOwnerLogin(res, next, 'Te vaak fout. Probeer het over een minuut opnieuw.');
   const password = String((req.body && req.body.password) || '');
   if (!sameSecret(password, ownerPassword())) {
     const count = (failure ? failure.count : 0) + 1;
     loginFailures.set(ip, { count, until: count >= 5 ? Date.now() + 60 * 1000 : 0 });
-    return sendOwnerLogin(res, req.params.key, 'Onjuist wachtwoord.');
+    return sendOwnerLogin(res, next, 'Onjuist wachtwoord.');
   }
   loginFailures.delete(ip);
   const expires = Date.now() + ownerSessionMs;
   const secure = req.secure || req.get('x-forwarded-proto') === 'https';
   res.setHeader('Set-Cookie', 'fdp_beheer=' + expires + '.' + ownerCookieSignature(expires)
-    + '; Path=/beheer; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(ownerSessionMs / 1000) + (secure ? '; Secure' : ''));
-  return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+    + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(ownerSessionMs / 1000) + (secure ? '; Secure' : ''));
+  return res.redirect(303, next);
 });
 
-app.get('/beheer/:key/logout', (req, res) => {
-  res.setHeader('Set-Cookie', 'fdp_beheer=; Path=/beheer; HttpOnly; SameSite=Lax; Max-Age=0');
-  return res.redirect(303, '/beheer/' + encodeURIComponent(req.params.key));
+app.get('/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'fdp_beheer=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  return res.redirect(303, '/');
 });
 
 app.get('/beheer/:key', (req, res) => {
@@ -1842,6 +1850,8 @@ app.get('/beheer/:key', (req, res) => {
   return sendOverview(res, {
     key: req.params.key,
     role: 'owner',
+    adminPath: '/beheer/' + encodeURIComponent(req.params.key) + '/admin',
+    passwordOn: !!ownerPassword(),
     printerKey: accessKeys.printer,
     locations: Object.keys(stationLocations).map((loc) => ({
       id: loc,
@@ -2257,8 +2267,7 @@ function sendAdminPackage(res, name) {
   archive.finalize();
 }
 
-app.get('/beheer/:key/admin', (req, res) => {
-  if (!requireOwnerPage(req, res)) return;
+function sendAdminPage(res, base, back) {
   let html;
   try {
     html = fs.readFileSync(adminTemplatePath, 'utf8');
@@ -2266,7 +2275,8 @@ app.get('/beheer/:key/admin', (req, res) => {
     return res.status(500).send('Admin-pagina niet gevonden.');
   }
   const config = {
-    key: req.params.key,
+    base,  // downloads: <base>/download/<pakket>
+    back,  // terug naar de monitor
     printerKey: accessKeys.printer,
     passwordOn: !!ownerPassword(),
     version: latestVersion(),
@@ -2284,17 +2294,42 @@ app.get('/beheer/:key/admin', (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.send(html.replace('</head>', inject + '</head>'));
-});
+}
 
-app.get('/beheer/:key/download/:name', (req, res) => {
-  if (!requireOwnerPage(req, res)) return;
-  if (!Object.prototype.hasOwnProperty.call(adminPackages, req.params.name)) return res.status(404).send('Onbekend pakket.');
+function sendAdminDownload(res, name) {
+  if (!Object.prototype.hasOwnProperty.call(adminPackages, name)) return res.status(404).send('Onbekend pakket.');
   try {
-    return sendAdminPackage(res, req.params.name);
+    return sendAdminPackage(res, name);
   } catch (error) {
     console.error('Admin download error:', error.message);
     return res.status(500).send('Pakket kon niet gemaakt worden.');
   }
+}
+
+app.get('/beheer/:key/admin', (req, res) => {
+  if (!requireOwnerPage(req, res)) return;
+  const base = '/beheer/' + encodeURIComponent(req.params.key);
+  return sendAdminPage(res, base, base);
+});
+
+// Admin vanaf het overzicht (startpagina): alleen met wachtwoord.
+function requirePasswordPage(req, res) {
+  if (!ownerPassword()) { res.redirect(303, '/'); return false; }
+  if (!hasOwnerSession(req)) { sendOwnerLogin(res, req.originalUrl, ''); return false; }
+  return true;
+}
+app.get('/admin', (req, res) => {
+  if (!requirePasswordPage(req, res)) return;
+  return sendAdminPage(res, '/admin', '/');
+});
+app.get('/admin/download/:name', (req, res) => {
+  if (!requirePasswordPage(req, res)) return;
+  return sendAdminDownload(res, req.params.name);
+});
+
+app.get('/beheer/:key/download/:name', (req, res) => {
+  if (!requireOwnerPage(req, res)) return;
+  return sendAdminDownload(res, req.params.name);
 });
 
 // De oude openbare /browser is uitgeschakeld.
