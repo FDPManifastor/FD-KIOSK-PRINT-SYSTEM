@@ -8,7 +8,8 @@
       "pc": true,
       "items": [
         "Printerteller probeert SNMP v2c en v1 (sommige Canon-printers antwoorden alleen op v1)",
-        "Duidelijkere melding als de printer niet antwoordt"
+        "Duidelijkere melding als de printer niet antwoordt",
+        "Bijwerken herstart de printerteller nu altijd (wachtte soms niet lang genoeg)"
       ]
     },
     {

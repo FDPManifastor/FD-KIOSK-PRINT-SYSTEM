@@ -32,9 +32,12 @@ try {
     # Taken opnieuw starten zodat de nieuwe scripts draaien.
     foreach ($task in @('FD Kiosk Printen', 'FD Kiosk Printerteller')) {
         if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+            try { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue } catch { }
             Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
                 Where-Object { ($task -eq 'FD Kiosk Printen' -and $_.CommandLine -like '*print-watcher.ps1*') -or ($task -eq 'FD Kiosk Printerteller' -and $_.CommandLine -like '*printer-teller.ps1*') } |
                 ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            # Even wachten: anders ziet Windows de oude taak nog als bezig en start hij de nieuwe niet.
+            Start-Sleep -Seconds 3
             Start-ScheduledTask -TaskName $task
         }
     }

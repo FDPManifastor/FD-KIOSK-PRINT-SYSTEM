@@ -240,6 +240,7 @@ try {
         -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     try { Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue } catch { }
+    Start-Sleep -Seconds 3
     Start-ScheduledTask -TaskName $taskName
     Write-Ok "Taak '$taskName' staat klaar en is gestart."
 
@@ -252,6 +253,7 @@ try {
             -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\kiosk\printer-teller.ps1"'
         Register-ScheduledTask -TaskName $counterTask -Action $counterAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
         try { Stop-ScheduledTask -TaskName $counterTask -ErrorAction SilentlyContinue } catch { }
+        Start-Sleep -Seconds 3
         Start-ScheduledTask -TaskName $counterTask
         # Een keer uitlezen om te laten zien of de printer antwoordt.
         $test = & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$kioskDir\printer-teller.ps1" -Test 2>&1 | Out-String
