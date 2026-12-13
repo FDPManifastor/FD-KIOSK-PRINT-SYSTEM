@@ -8,6 +8,7 @@
       "pc": true,
       "items": [
         "Kiosk schermvullend (kioskmodus): geen adresbalk en geen downloadmelding bij Printen",
+        "Knop 'Terug naar de kiosk' zit nu in de installatie en het update-pakket (start vanzelf, ook na sluiten)",
         "Printen, printerteller en kiosk-bewaker starten zonder zwart venster (dat kon per ongeluk gesloten worden, dan stopte het printen)",
         "Taakplanner probeert Printen en Printerteller elke 5 minuten opnieuw te starten als ze gestopt zijn",
         "Bijwerken herstart de kiosk meteen"

@@ -150,6 +150,7 @@ if (Test-Path "$bron\stoppen.ps1") { & "$bron\stoppen.ps1" }
 New-Item -ItemType Directory -Path $map -Force | Out-Null
 Copy-Item "$bron\kiosk.ps1"   "$map\kiosk.ps1"   -Force
 Copy-Item "$bron\stoppen.ps1" "$map\stoppen.ps1" -Force
+if (Test-Path "$bron\terugknop.ps1") { Copy-Item "$bron\terugknop.ps1" "$map\terugknop.ps1" -Force }
 Set-Content -Path "$map\station.txt" -Value $url -Encoding ASCII
 Set-Content -Path "$map\Kiosk-stoppen.bat" -Encoding ASCII -Value @(
     "@echo off",
@@ -196,6 +197,28 @@ Register-ScheduledTask -TaskName $taakNaam -Action $actie -Trigger $trigger `
     -Principal $principal -Settings $instellingen `
     -Description "Houdt de FD Kiosk (Chrome kioskmodus) open" | Out-Null
 Write-Host "[OK] Taak 'FD Kiosk' toegevoegd aan Taakplanner (start bij aanmelden)" -ForegroundColor Green
+
+# Knop "Terug naar de kiosk": verschijnt onderin als een ander venster (bijv. Gmail) vooraan staat.
+if (Test-Path "$map\terugknop.ps1") {
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+        Where-Object { $_.CommandLine -like "*terugknop.ps1*" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $oud = Join-Path ([Environment]::GetFolderPath("Startup")) "FD Kiosk terugknop.lnk"
+    if (Test-Path $oud) { Remove-Item $oud -Force }
+    $knopTaak = "FD Kiosk Terugknop"
+    Unregister-ScheduledTask -TaskName $knopTaak -Confirm:$false -ErrorAction SilentlyContinue
+    $knopActie = New-ScheduledTaskAction `
+        -Execute "$env:WINDIR\System32\conhost.exe" `
+        -Argument "--headless `"$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\kiosk\terugknop.ps1"
+    $knopTrigger = New-ScheduledTaskTrigger -AtLogOn
+    $knopTrigger.Delay = "PT15S"
+    $knopHerhaal = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
+    Register-ScheduledTask -TaskName $knopTaak -Action $knopActie -Trigger @($knopTrigger, $knopHerhaal) `
+        -Principal $principal -Settings $instellingen `
+        -Description "Knop 'Terug naar de kiosk' bij Gmail e.d." | Out-Null
+    Start-ScheduledTask -TaskName $knopTaak -ErrorAction SilentlyContinue
+    Write-Host "[OK] Terugknop geinstalleerd (taak '$knopTaak')" -ForegroundColor Green
+}
 
 # 6. Chrome niet op de achtergrond laten doordraaien na sluiten
 $p = "HKLM:\SOFTWARE\Policies\Google\Chrome"

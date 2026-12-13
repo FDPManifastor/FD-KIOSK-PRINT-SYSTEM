@@ -2357,13 +2357,13 @@ function latestVersion() {
 const adminPackages = {
   'FD-Kiosk-installatie.zip': {
     root: 'FD-Kiosk-installatie/',
-    parts: [['kiosk-installer', '', ''], ['direct-printen', '', 'Direct-printen/']]
+    parts: [['kiosk-installer', '', ''], ['kiosk-terugknop', 'terugknop.ps1', ''], ['direct-printen', '', 'Direct-printen/']]
   },
   'FD-Kiosk-update.zip': {
     root: 'FD-Kiosk-update/',
     parts: [
       ['update', '', ''],
-      ['kiosk-installer', 'kiosk.ps1', ''], ['kiosk-installer', 'stoppen.ps1', ''],
+      ['kiosk-installer', 'kiosk.ps1', ''], ['kiosk-installer', 'stoppen.ps1', ''], ['kiosk-terugknop', 'terugknop.ps1', ''],
       ['direct-printen', 'print-watcher.ps1', ''], ['direct-printen', 'printer-teller.ps1', '']
     ]
   }

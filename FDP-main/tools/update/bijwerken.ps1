@@ -21,6 +21,31 @@ try {
         if (Test-Path $src) { Copy-Item -Force $src "C:\kiosk\$name"; $done.Add($name) }
     }
 
+    # Terugknop ("Terug naar de kiosk") plaatsen en als taak laten starten.
+    $knopSrc = Join-Path $here 'terugknop.ps1'
+    if (Test-Path $knopSrc) {
+        Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like '*terugknop.ps1*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Copy-Item -Force $knopSrc 'C:\kiosk\terugknop.ps1'
+        $done.Add('terugknop.ps1')
+        $oud = Join-Path ([Environment]::GetFolderPath('Startup')) 'FD Kiosk terugknop.lnk'
+        if (Test-Path $oud) { Remove-Item $oud -Force }
+        $knopTaak = 'FD Kiosk Terugknop'
+        $kioskTaak = Get-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue
+        if ($kioskTaak -and -not (Get-ScheduledTask -TaskName $knopTaak -ErrorAction SilentlyContinue)) {
+            $knopActie = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\conhost.exe" `
+                -Argument ('--headless "' + "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" + '" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\kiosk\terugknop.ps1"')
+            $knopTrigger = New-ScheduledTaskTrigger -AtLogOn
+            $knopTrigger.Delay = 'PT15S'
+            $knopHerhaal = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
+            Register-ScheduledTask -TaskName $knopTaak -Action $knopActie -Trigger @($knopTrigger, $knopHerhaal) `
+                -Principal $kioskTaak.Principal -Settings $kioskTaak.Settings `
+                -Description "Knop 'Terug naar de kiosk' bij Gmail e.d." | Out-Null
+            $done.Add('taak terugknop')
+        }
+    }
+
     # Direct printen (alleen als het al geinstalleerd is)
     if (Test-Path 'C:\kiosk\print-config.json') {
         foreach ($name in @('print-watcher.ps1', 'printer-teller.ps1')) {
@@ -76,6 +101,11 @@ try {
         Start-Sleep -Seconds 3
         Start-ScheduledTask -TaskName 'FD Kiosk'
         $done.Add('kiosk herstart')
+    }
+    if (Get-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue) {
+        try { Stop-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue } catch { }
+        Start-Sleep -Seconds 1
+        Start-ScheduledTask -TaskName 'FD Kiosk Terugknop'
     }
 
     $versie = ''
