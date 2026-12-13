@@ -26,7 +26,7 @@
    .b-pc{background:#fef3c7;color:#92400e}
    .b-site{background:#e0f2fe;color:#075985}
    .key{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
-   .key code{background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;padding:10px 12px;font-size:1rem;min-width:260px}
+   .key code{background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;padding:10px 12px;font-size:.95rem;min-width:260px;word-break:break-all}
    button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 14px;background:#e4e4e7;cursor:pointer}
    table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:12px;font-size:.95rem}
    th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #f4f4f5}
@@ -102,6 +102,25 @@
     </div>
    </section>
 
+   <!-- Testen op de kiosk-pc -->
+   <section class="card">
+    <h2>Printerteller testen op de kiosk-pc</h2>
+    <p class="muted">Open op de kiosk-pc PowerShell (Win+R, typ <b>powershell</b>, Enter), plak dit commando en druk op Enter.
+     Groen = de printer antwoordt en je ziet de tellerstanden. Rood = de foutmelding.</p>
+    <div class="key">
+     <code id="ps-test">powershell -ExecutionPolicy Bypass -File C:\kiosk\printer-teller.ps1 -Test</code>
+     <button type="button" data-copy="ps-test">Kopieer</button>
+    </div>
+    <details>
+     <summary>Meer testcommando's</summary>
+     <div class="key"><code id="ps-ping">ping (Get-Content C:\kiosk\print-config.json | ConvertFrom-Json).printerIp</code><button type="button" data-copy="ps-ping">Kopieer</button></div>
+     <p class="muted" style="margin-top:6px">Antwoordt de printer op ping? Zo niet, dan klopt het IP-adres niet of zit de printer in een ander netwerk.</p>
+     <div class="key"><code id="ps-log">Get-Content C:\kiosk\print\printerteller-log.txt -Tail 20</code><button type="button" data-copy="ps-log">Kopieer</button></div>
+     <div class="key"><code id="ps-plog">Get-Content C:\kiosk\print\print-log.txt -Tail 20</code><button type="button" data-copy="ps-plog">Kopieer</button></div>
+     <p class="muted" style="margin-top:6px">De laatste 20 regels van het logboek van de printerteller en van direct printen.</p>
+    </details>
+   </section>
+
    <!-- 3. Status per station -->
    <section class="card">
     <h2>Status per station</h2>
@@ -142,6 +161,17 @@
       navigator.clipboard.writeText(A.printerKey || '').then(function () {
         btn.textContent = 'Gekopieerd ✓';
         setTimeout(function () { btn.textContent = 'Kopieer'; }, 1800);
+      });
+    });
+
+    // Kopieerknoppen voor de testcommando's
+    document.querySelectorAll('[data-copy]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var text = document.getElementById(btn.getAttribute('data-copy')).textContent;
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = 'Gekopieerd \u2713';
+          setTimeout(function () { btn.textContent = 'Kopieer'; }, 1800);
+        });
       });
     });
 
