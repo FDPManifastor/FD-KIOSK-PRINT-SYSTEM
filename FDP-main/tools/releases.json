@@ -2,6 +2,16 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.13-2",
+      "date": "2026-12-13",
+      "title": "Printerteller: ook SNMP v1",
+      "pc": true,
+      "items": [
+        "Printerteller probeert SNMP v2c en v1 (sommige Canon-printers antwoorden alleen op v1)",
+        "Duidelijkere melding als de printer niet antwoordt"
+      ]
+    },
+    {
       "version": "2026.12.13",
       "date": "2026-12-13",
       "title": "Printerteller zonder Node.js",

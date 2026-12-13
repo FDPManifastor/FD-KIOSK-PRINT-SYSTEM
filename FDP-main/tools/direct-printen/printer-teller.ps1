@@ -67,14 +67,14 @@ function Enc-Oid([string]$oid) {
     return ,(Tlv 0x06 $bytes.ToArray())
 }
 
-function Build-Get([string]$community, [int]$requestId, [string[]]$oidList) {
+function Build-Get([string]$community, [int]$requestId, [string[]]$oidList, [int]$version) {
     $varbinds = [byte[]]@()
     foreach ($oid in $oidList) {
         $varbinds = Join-Bytes $varbinds (Tlv 0x30 (Join-Bytes (Enc-Oid $oid) ([byte[]]@(0x05, 0x00))))
     }
     $pdu = Tlv 0xA0 (Join-Bytes (Enc-Int $requestId) (Enc-Int 0) (Enc-Int 0) (Tlv 0x30 $varbinds))
     $communityBytes = [System.Text.Encoding]::ASCII.GetBytes($community)
-    return ,(Tlv 0x30 (Join-Bytes (Enc-Int 1) (Tlv 0x04 $communityBytes) $pdu))   # versie 1 = SNMP v2c
+    return ,(Tlv 0x30 (Join-Bytes (Enc-Int $version) (Tlv 0x04 $communityBytes) $pdu))   # 0 = SNMP v1, 1 = v2c
 }
 
 function Read-Tlv([byte[]]$buf, [int]$pos) {
@@ -142,10 +142,10 @@ function Parse-Response([byte[]]$buf) {
 
 $script:nextRequestId = Get-Random -Minimum 1000 -Maximum 100000
 
-function Snmp-GetOnce([string]$hostName, [int]$port, [string]$community, [string[]]$oidList, [int]$timeoutMs) {
+function Snmp-GetOnce([string]$hostName, [int]$port, [string]$community, [string[]]$oidList, [int]$timeoutMs, [int]$version) {
     $script:nextRequestId = ($script:nextRequestId + 1) % 2147483647
     $requestId = $script:nextRequestId
-    $packet = Build-Get $community $requestId $oidList
+    $packet = Build-Get $community $requestId $oidList $version
     $udp = New-Object System.Net.Sockets.UdpClient
     try {
         $udp.Client.ReceiveTimeout = $timeoutMs
@@ -158,19 +158,29 @@ function Snmp-GetOnce([string]$hostName, [int]$port, [string]$community, [string
             if ($res.requestId -eq $requestId) { return $res }
         }
         throw "geen antwoord van $hostName"
+    } catch [System.Net.Sockets.SocketException] {
+        throw "geen antwoord van $hostName"
     } finally {
         $udp.Close()
     }
 }
 
+# Canon-printers antwoorden soms alleen op SNMP v1, andere alleen op v2c: beide proberen
+# en onthouden welke werkt.
+$script:snmpVersions = @(1, 0)
 function Snmp-Get([string]$hostName, [string]$community, [string[]]$oidList) {
     $ask = {
         param($list)
-        $lastError = $null
-        for ($attempt = 0; $attempt -lt 2; $attempt++) {
-            try { return (Snmp-GetOnce $hostName 161 $community $list 2500) } catch { $lastError = $_ }
+        foreach ($version in @($script:snmpVersions)) {
+            for ($attempt = 0; $attempt -lt 2; $attempt++) {
+                try {
+                    $res = Snmp-GetOnce $hostName 161 $community $list 2500 $version
+                    $script:snmpVersions = @($version) + @($script:snmpVersions | Where-Object { $_ -ne $version })
+                    return $res
+                } catch { }
+            }
         }
-        throw $lastError
+        throw "printer $hostName antwoordt niet op SNMP (staat SNMP aan op de printer? klopt het IP-adres en de community '$community'?)"
     }
     $res = & $ask $oidList
     if ($res.error -eq 0) { return $res.values }
