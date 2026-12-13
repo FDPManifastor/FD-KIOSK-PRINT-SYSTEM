@@ -1,7 +1,7 @@
 # FD Kiosk - houdt de kiosk-Chrome open op de stationpagina
-# Chrome start als gewoon venster met tabbladen (--start-maximized), zodat klanten
-# vanuit Gmail e.d. terug kunnen naar de kiosk. Schermvullend zonder knoppen:
-# vervang op de regel $chromeOpties --start-maximized door --kiosk.
+# Chrome start schermvullend in kioskmodus (--kiosk): geen adresbalk, tabbladen of
+# downloadmelding. Terug vanuit Gmail e.d. gaat met de terugknop (kiosk-terugknop).
+# Gewoon venster met tabbladen nodig? Vervang hieronder --kiosk door --start-maximized.
 $map     = "C:\kiosk"
 $profiel = "$map\chrome-profiel"
 $log     = "$map\kiosk-log.txt"
@@ -31,7 +31,7 @@ for ($i = 0; $i -lt 24; $i++) {
     }
 }
 
-$chromeOpties = "--start-maximized `"$url`" --kiosk-printing --no-first-run --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
+$chromeOpties = "--kiosk `"$url`" --kiosk-printing --no-first-run --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
 
 while ($true) {
     $kiosk = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |

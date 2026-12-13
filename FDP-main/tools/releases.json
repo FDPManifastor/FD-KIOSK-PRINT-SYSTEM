@@ -4,11 +4,13 @@
     {
       "version": "2026.12.13-3",
       "date": "2026-12-13",
-      "title": "Printscripts onzichtbaar en zelfherstellend",
+      "title": "Kiosk schermvullend, printscripts onzichtbaar",
       "pc": true,
       "items": [
+        "Kiosk schermvullend (kioskmodus): geen adresbalk en geen downloadmelding bij Printen",
         "Printen, printerteller en kiosk-bewaker starten zonder zwart venster (dat kon per ongeluk gesloten worden, dan stopte het printen)",
-        "Taakplanner probeert Printen en Printerteller elke 5 minuten opnieuw te starten als ze gestopt zijn"
+        "Taakplanner probeert Printen en Printerteller elke 5 minuten opnieuw te starten als ze gestopt zijn",
+        "Bijwerken herstart de kiosk meteen"
       ]
     },
     {

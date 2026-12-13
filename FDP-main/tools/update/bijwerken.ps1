@@ -64,12 +64,26 @@ try {
         }
     }
 
+    # Kiosk-Chrome herstarten zodat de nieuwe instellingen (schermvullend) gelden.
+    if (Get-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue) {
+        try { Stop-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue } catch { }
+        Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like '*\kiosk.ps1*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like '*chrome-profiel*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 3
+        Start-ScheduledTask -TaskName 'FD Kiosk'
+        $done.Add('kiosk herstart')
+    }
+
     $versie = ''
     $versionFile = Join-Path $here 'VERSIE.txt'
     if (Test-Path $versionFile) { $versie = (Get-Content $versionFile | Select-Object -First 1) }
     if ($versie) { Set-Content -Path 'C:\kiosk\versie.txt' -Value $versie -Encoding ASCII }
 
-    [void][System.Windows.Forms.MessageBox]::Show("Bijgewerkt naar $versie.`n`nNieuwe bestanden: $($done -join ', ')`n`nDe kiosk-bewaker gebruikt de nieuwe versie na de volgende herstart.", $titel, 'OK', 'Information')
+    [void][System.Windows.Forms.MessageBox]::Show("Bijgewerkt naar $versie.`n`nNieuwe bestanden: $($done -join ', ')`n`nDe kiosk is opnieuw gestart.", $titel, 'OK', 'Information')
 } catch {
     [void][System.Windows.Forms.MessageBox]::Show("Bijwerken gestopt:`n`n" + $_.Exception.Message, $titel, 'OK', 'Error')
     exit 1
