@@ -1753,9 +1753,9 @@ function sendInvalidLink(res) {
 }
 
 // Startpagina: weer het volledige overzicht van alle stations, zonder inloggen.
+// Het overzicht (bestandsmonitor) is open; alleen Admin en het dagoverzicht hebben een wachtwoord.
 function sendStartPage(req, res) {
-  if (!hasOwnerSession(req)) return sendOwnerLogin(res, '/', '');
-  return sendOverview(res, { key: '', role: 'open', adminPath: '/admin', passwordOn: !!ownerPassword() });
+  return sendOverview(res, { key: '', role: 'open', adminPath: '/admin' });
 }
 app.get('/', sendStartPage);
 app.get('/index.html', sendStartPage);
@@ -1846,12 +1846,12 @@ app.get('/logout', (req, res) => {
 });
 
 app.get('/beheer/:key', (req, res) => {
-  if (!requireOwnerPage(req, res)) return;
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return sendInvalidLink(res);
   return sendOverview(res, {
     key: req.params.key,
     role: 'owner',
     adminPath: '/beheer/' + encodeURIComponent(req.params.key) + '/admin',
-    passwordOn: !!ownerPassword(),
     printerKey: accessKeys.printer,
     locations: Object.keys(stationLocations).map((loc) => ({
       id: loc,
@@ -2025,6 +2025,8 @@ function readSessionLog() {
 
 app.get('/backoffice/api/report', (req, res) => {
   if (!requireBackoffice(req, res)) return;
+  // Dagoverzicht van alle locaties alleen met wachtwoord; een locatiesleutel ziet zijn eigen stations.
+  if (req.fdpAccess.role !== 'location' && !hasOwnerSession(req)) return res.status(401).json({ error: 'Log in via Admin om het dagoverzicht te zien.' });
   const access = accessForKey(req.get('x-access-key') || '') || { role: 'owner' };
   const allowed = foldersFor(access).filter((folder) => stationSetting(folder).sessionLog);
   const today = dayKey(Date.now());
@@ -2065,6 +2067,9 @@ app.get('/backoffice/api/report', (req, res) => {
 setupAnalytics(app, { express, stationSetting, accessForKey });
 
 app.get('/rapport', (req, res) => {
+  // Dagoverzicht: met een locatielink open voor die locatie, anders alleen met wachtwoord.
+  const access = accessForKey(String(req.query.key || ''));
+  if (!(access && access.role === 'location') && !hasOwnerSession(req)) return sendOwnerLogin(res, '/rapport', '');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.sendFile(path.join(__dirname, 'public', 'rapport.html'));
@@ -2338,7 +2343,8 @@ app.get('/browser', (req, res) => {
 });
 
 app.get('/beheer/:key/bestanden', (req, res) => {
-  if (!requireOwnerPage(req, res)) return;
+  const access = accessForKey(req.params.key);
+  if (!access || access.role !== 'owner') return sendInvalidLink(res);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');
