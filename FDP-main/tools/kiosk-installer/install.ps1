@@ -232,19 +232,7 @@ New-Item -Path $p -Force | Out-Null
 New-ItemProperty -Path $p -Name "AllowEdgeSwipe" -Value 0 -PropertyType DWord -Force | Out-Null
 Write-Host "[OK] Vegen vanaf schermrand uitgeschakeld (na herstart)" -ForegroundColor Green
 
-# 8. Automatisch aanmelden
-if (Vraag "Automatisch aanmelden nu instellen?`n`nDan start de kiosk ook vanzelf na een herstart of stroomstoring.") {
-    # Zorgt dat het vinkje in netplwiz zichtbaar is
-    $p = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device"
-    New-Item -Path $p -Force | Out-Null
-    New-ItemProperty -Path $p -Name "DevicePasswordLessBuildVersion" -Value 0 -PropertyType DWord -Force | Out-Null
-    [void][System.Windows.Forms.MessageBox]::Show(
-        "Er opent nu een venster.`n`n1. Kies het kiosk-account`n2. Haal het vinkje weg bij 'Gebruikers moeten een gebruikersnaam en wachtwoord opgeven'`n3. Klik OK en vul het wachtwoord in",
-        "Automatisch aanmelden", "OK", "Information")
-    Start-Process "netplwiz" -Wait
-}
-
-# 9. Direct printen (printmappen + printerwachtrijen), map Direct-printen
+# 8. Direct printen (printmappen + printerwachtrijen), map Direct-printen
 $printen = Join-Path $bron "Direct-printen\install-printen.ps1"
 if (Test-Path $printen) {
     if (Vraag "Direct printen installeren?`n`nMaakt de printerwachtrijen en printmappen voor dit station. Je hebt het IP-adres van de printer nodig.") {
@@ -252,7 +240,7 @@ if (Test-Path $printen) {
     }
 }
 
-# 10. Herstarten of nu starten
+# 9. Herstarten of nu starten
 if (Vraag "Pc nu herstarten? (aanbevolen)`n`nChrome neemt de printinstellingen pas na een herstart over. Kies Nee om de kiosk alleen te starten.") {
     Restart-Computer -Force
 } else {

@@ -7,9 +7,8 @@ Installeren
 3. Dubbelklik op Installeren.bat en klik op "Ja" bij de beheerdersvraag.
    (Toont Windows "Windows heeft uw pc beschermd"? Klik op "Meer informatie" > "Toch uitvoeren".)
 4. Klik op de locatie (Amsterdam, Utrecht of Hoogvliet) en daarna op het station (Copy 1, 2, ...).
-5. Klik "Ja" om automatisch aanmelden in te stellen en volg de aanwijzingen.
-6. Klik "Ja" bij Direct printen en vul het IP-adres van de printer van dit station in.
-7. Klik "Ja" om de pc te herstarten.
+5. Klik "Ja" bij Direct printen en vul het IP-adres van de printer van dit station in.
+6. Klik "Ja" om de pc te herstarten.
 
 Onderhoud (kiosk tijdelijk sluiten)
 Ctrl+Alt+Del > Taakbeheer > Bestand > Nieuwe taak uitvoeren > C:\kiosk\Kiosk-stoppen.bat

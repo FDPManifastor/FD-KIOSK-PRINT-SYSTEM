@@ -2,6 +2,16 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.14",
+      "date": "2026-12-14",
+      "title": "Installatie zonder automatisch aanmelden",
+      "pc": false,
+      "items": [
+        "De vraag 'Automatisch aanmelden' (Windows-wachtwoord) is uit de installatie gehaald",
+        "Pc's waarop het al aan staat houden het; uitzetten kan via netplwiz"
+      ]
+    },
+    {
       "version": "2026.12.13-3",
       "date": "2026-12-13",
       "title": "Kiosk schermvullend, printscripts onzichtbaar",
