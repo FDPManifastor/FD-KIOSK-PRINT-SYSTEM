@@ -738,7 +738,7 @@
       <button id="edit-layout-close-btn" type="button" class="close-btn" aria-label="Sluit layout editor">&times;</button>
 
       <div class="flyer-header">
-       <h1 id="editLayoutModalTitle">Edit Layout</h1>
+       <h1 id="editLayoutModalTitle">Foto opmaken</h1>
        <p class="flyer-sub-groen">Kies een afbeelding en stel de afdrukindeling in</p>
       </div>
 
@@ -794,7 +794,7 @@
        </label>
        <div class="ml-auto flex items-center gap-2">
       <button id="edit-layout-cancel-btn" type="button" class="soft-btn rounded-sm border border-zinc-500 bg-gradient-to-b from-white to-zinc-100 px-5 py-2 text-sm text-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] hover:bg-zinc-100">Cancel</button>
-      <button id="edit-layout-apply-btn" type="button" class="soft-btn rounded-sm border border-[#1b3f8f] bg-gradient-to-b from-[#4e7fd8] to-[#2f61bb] px-6 py-2 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">Apply Layout</button>
+      <button id="edit-layout-apply-btn" type="button" class="soft-btn rounded-sm border border-[#1b3f8f] bg-gradient-to-b from-[#4e7fd8] to-[#2f61bb] px-6 py-2 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">Klaar</button>
        </div>
       </div>
      </div>
@@ -841,13 +841,56 @@
     }
 
     const presets = [
-     { id: 'full', label: 'Full page photo (1 Up)', cols: 1, rows: 1, centered: false, tileClass: 'h-full w-full' },
-     { id: 'p10x15', label: '10 x 15 cm (2 per pagina)', cols: 1, rows: 2, centered: false, tileClass: 'h-full w-full' },
-     { id: 'p13x18', label: '13 x 18 cm (2 per pagina)', cols: 2, rows: 1, centered: false, tileClass: 'h-full w-full' },
-     { id: 'p20x25', label: '20 x 25 cm (1 centered)', cols: 1, rows: 1, centered: true, tileClass: 'h-[82%] w-[82%]' },
-     { id: 'p9x13', label: '9 x 13 cm (4 per pagina)', cols: 2, rows: 2, centered: false, tileClass: 'h-full w-full' },
-     { id: 'wallet', label: 'Pasfoto / Wallet (9 mini pictures)', cols: 3, rows: 3, centered: false, tileClass: 'h-full w-full' }
+     { id: 'full', label: 'Hele pagina (1 per vel)', labelEn: 'Full page (1 per sheet)', cols: 1, rows: 1, centered: false, tileClass: 'h-full w-full' },
+     { id: 'p10x15', label: '10 x 15 cm (2 per vel)', labelEn: '10 x 15 cm (2 per sheet)', cols: 1, rows: 2, centered: false, tileClass: 'h-full w-full' },
+     { id: 'p13x18', label: '13 x 18 cm (2 per vel)', labelEn: '13 x 18 cm (2 per sheet)', cols: 2, rows: 1, centered: false, tileClass: 'h-full w-full' },
+     { id: 'p20x25', label: '20 x 25 cm (1 in het midden)', labelEn: '20 x 25 cm (1 centred)', cols: 1, rows: 1, centered: true, tileClass: 'h-[82%] w-[82%]' },
+     { id: 'p9x13', label: '9 x 13 cm (4 per vel)', labelEn: '9 x 13 cm (4 per sheet)', cols: 2, rows: 2, centered: false, tileClass: 'h-full w-full' },
+     { id: 'wallet', label: "Pasfoto's (9 per vel)", labelEn: 'Passport photos (9 per sheet)', cols: 3, rows: 3, centered: false, tileClass: 'h-full w-full' }
     ];
+
+    // Teksten van "Foto opmaken" (Impose) in de taal van de kiosk.
+    function imposeLang() {
+     try { return localStorage.getItem('fdp-lang') === 'en' ? 'en' : 'nl'; } catch (error) { return 'nl'; }
+    }
+    function imposeHot() {
+     const st = window.FDPStationTimer && window.FDPStationTimer.getStation ? window.FDPStationTimer.getStation() : null;
+     return !!(st && st.hotFolderPrint);
+    }
+    function presetLabel(preset) { return imposeLang() === 'en' && preset.labelEn ? preset.labelEn : preset.label; }
+    const imposeTexts = {
+     nl: { title: 'Foto opmaken', sub: 'Kies hoe je foto op het papier komt.', file: 'Bestand', paper: 'Papierformaat', orient: 'Stand', portrait: 'Staand', landscape: 'Liggend', presets: 'Fotoformaat', presetsHint: 'Kies een formaat in centimeters.', copies: 'Aantal vellen', fit: 'Foto vult het vak', cancel: 'Annuleren', apply: 'Klaar', toPrint: 'Verder naar printen', empty: 'Kies een bestand om de opmaak te zien.', close: 'Sluiten' },
+     en: { title: 'Arrange photo', sub: 'Choose how your photo goes on the paper.', file: 'File', paper: 'Paper size', orient: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', presets: 'Photo size', presetsHint: 'Choose a size in centimetres.', copies: 'Number of sheets', fit: 'Photo fills the frame', cancel: 'Cancel', apply: 'Done', toPrint: 'Continue to print', empty: 'Choose a file to see the layout.', close: 'Close' }
+    };
+    function setLabelText(control, text) {
+     const label = control && control.closest('label');
+     if (!label) return;
+     const node = Array.prototype.find.call(label.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+     if (node) node.textContent = ' ' + text + ' ';
+    }
+    function applyImposeTexts() {
+     const tx = imposeTexts[imposeLang()];
+     const set = function (sel, text) { const el = document.querySelector(sel); if (el) el.textContent = text; };
+     set('#editLayoutModalTitle', tx.title);
+     set('#editLayoutModal .flyer-sub-groen', tx.sub);
+     set('#editLayoutModal aside h3', tx.presets);
+     set('#editLayoutModal aside h3 + p', tx.presetsHint);
+     set('#edit-layout-cancel-btn', tx.cancel);
+     set('#edit-layout-apply-btn', imposeHot() ? tx.toPrint : tx.apply);
+     set('#edit-layout-empty-state', tx.empty);
+     const close = document.getElementById('edit-layout-close-btn');
+     if (close) close.setAttribute('aria-label', tx.close);
+     setLabelText(document.getElementById('edit-layout-file-select'), tx.file);
+     setLabelText(document.getElementById('edit-layout-paper-size'), tx.paper);
+     setLabelText(document.getElementById('edit-layout-orientation'), tx.orient);
+     setLabelText(document.getElementById('edit-layout-copies'), tx.copies);
+     setLabelText(document.getElementById('edit-layout-fit-frame'), tx.fit);
+     const orient = document.getElementById('edit-layout-orientation');
+     if (orient) {
+      orient.querySelector('option[value="portrait"]').textContent = tx.portrait;
+      orient.querySelector('option[value="landscape"]').textContent = tx.landscape;
+     }
+    }
 
     let previousBodyOverflow = '';
 
@@ -870,7 +913,7 @@
       copies: state.copies,
       fitToFrame: state.fitToFrame,
       presetId: state.activePreset.id,
-      presetLabel: state.activePreset.label,
+      presetLabel: presetLabel(state.activePreset),
       imageUrl: state.previewMode === 'image' ? state.activeUrl : '',
       layoutSourceUrl: state.activeUrl,
       layoutSourceKind: state.previewMode,
@@ -924,6 +967,16 @@
 
      const fileName = decodeFileName(encodedFileName);
      const isImage = isPreviewableImageFileName(fileName);
+
+     // Direct printen: een PDF (bijv. een foto als PDF) wordt in Impose de eerste pagina als afbeelding.
+     const stationInfo = window.FDPStationTimer && window.FDPStationTimer.getStation ? window.FDPStationTimer.getStation() : null;
+     const config = window.FDPFilesPageConfig || {};
+     if (!isImage && stationInfo && stationInfo.hotFolderPrint && getFileExtension(fileName) === 'pdf' && config.folderName) {
+      return {
+       url: '/pdf-image/' + config.folderName + '/' + encodedFileName + '.jpg' + getAccessQuery(),
+       mode: 'image'
+      };
+     }
 
      return {
       url: isImage ? buildPreviewUrl(encodedFileName) : buildRenderPdfUrl(encodedFileName),
@@ -1022,7 +1075,7 @@
       return '<button type="button" data-preset="' + preset.id + '" class="' + base + ' ' + visual + '">'
        + '<span class="flex items-center gap-2">'
        + miniMockup(preset)
-       + '<span class="text-[12px] font-semibold leading-snug text-zinc-700">' + preset.label + '</span>'
+       + '<span class="text-[12px] font-semibold leading-snug text-zinc-700">' + presetLabel(preset) + '</span>'
        + '</span>'
        + '</button>';
      }).join('');
@@ -1079,7 +1132,7 @@
     }
 
     function previewMarkupForMainArea() {
-    const layoutLabel = state.activePreset.label + ' - ' + paperSizeSelect.value + ' ' + (orientationSelect.value === 'landscape' ? 'Landscape' : 'Portrait') + ' - x' + state.copies;
+    const layoutLabel = presetLabel(state.activePreset) + ' - ' + paperSizeSelect.value + ' ' + imposeTexts[imposeLang()][orientationSelect.value === 'landscape' ? 'landscape' : 'portrait'] + ' - x' + state.copies;
      const slots = state.activePreset.cols * state.activePreset.rows;
      let markup = '';
 
@@ -1197,6 +1250,8 @@
     }
 
       async function openEditorModal() {
+    applyImposeTexts();
+    renderPresets();
     await populateFileDropdown();
      setModalOpen(true);
     }
@@ -1224,11 +1279,12 @@
       copies: state.copies,
       fitToFrame: state.fitToFrame,
       presetId: state.activePreset.id,
-      presetLabel: state.activePreset.label,
+      presetLabel: presetLabel(state.activePreset),
       imageUrl: state.previewMode === 'image' ? state.activeUrl : '',
       layoutSourceUrl: state.activeUrl,
       layoutSourceKind: state.previewMode,
-      encodedFileName: state.activeEncodedFileName
+      encodedFileName: state.activeEncodedFileName,
+      applied: true // de klant heeft Impose zelf toegepast
      };
 
      closeEditorModal();
@@ -1237,8 +1293,13 @@
     openButton.addEventListener('click', openEditorModal);
     closeButton.addEventListener('click', closeEditorModal);
     cancelButton.addEventListener('click', closeEditorModal);
-    applyButton.addEventListener('click', function () {
-     applyLayoutToMainPreview();
+    applyButton.addEventListener('click', async function () {
+     const encoded = state.activeEncodedFileName;
+     await applyLayoutToMainPreview();
+     // Direct printen: na het opmaken meteen door naar "Controleer je print".
+     if (imposeHot() && encoded && typeof window.printPreview === 'function') {
+      window.printPreview(encoded);
+     }
     });
 
     fileSelect.addEventListener('change', function () {
@@ -1338,6 +1399,7 @@
   <script src="/kiosk-idle.js"></script>
   <script src="/kiosk-office.js"></script>
   <script src="/kiosk-cards.js"></script>
+  <script src="/kiosk-links.js"></script>
   <script src="/kiosk-scroll.js"></script>
   <script src="/kiosk-analytics.js"></script>
  </body>
