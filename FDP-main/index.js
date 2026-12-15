@@ -2459,31 +2459,51 @@ const adminPackages = {
   }
 };
 
-function packageFiles(pkg) {
+// Werkende versies: tools/stable/<versie>/ (gemaakt met tools/save_stable.py), nieuwste eerst.
+const stableDir = path.join(toolsDir, 'stable');
+function readStableVersions() {
+  try {
+    return fs.readdirSync(stableDir)
+      .filter((name) => /^[A-Za-z0-9.-]+$/.test(name) && fs.existsSync(path.join(stableDir, name, 'meta.json')))
+      .map((name) => {
+        let meta = {};
+        try { meta = JSON.parse(fs.readFileSync(path.join(stableDir, name, 'meta.json'), 'utf8')); } catch (error) { meta = {}; }
+        return { version: name, date: meta.date || '', note: meta.note || '' };
+      })
+      .sort((a, b) => (b.date + b.version).localeCompare(a.date + a.version, 'nl', { numeric: true }));
+  } catch (error) {
+    return [];
+  }
+}
+
+function packageFiles(pkg, baseDir) {
   const files = [];
   pkg.parts.forEach(([dir, file, prefix]) => {
-    const base = path.join(toolsDir, dir);
+    const base = path.join(baseDir || toolsDir, dir);
     const names = file ? [file] : fs.readdirSync(base).filter((name) => fs.statSync(path.join(base, name)).isFile());
     names.forEach((name) => files.push({ source: path.join(base, name), name: pkg.root + prefix + name }));
   });
   return files;
 }
 
-function sendAdminPackage(res, name) {
+function sendAdminPackage(res, name, stable) {
   const pkg = adminPackages[name];
+  const baseDir = stable ? path.join(stableDir, stable) : toolsDir;
+  const version = stable || latestVersion();
   const archive = archiver('zip', { zlib: { level: 9 } });
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
+  const fileName = stable ? name.replace(/\.zip$/, '-' + stable + '.zip') : name;
+  res.setHeader('Content-Disposition', 'attachment; filename="' + fileName + '"');
   res.setHeader('Cache-Control', 'no-store');
   archive.on('error', (error) => { console.error('Admin zip error:', error.message); res.destroy(error); });
   archive.pipe(res);
-  packageFiles(pkg).forEach((file) => {
+  packageFiles(pkg, baseDir).forEach((file) => {
     let data = fs.readFileSync(file.source);
     // Windows-scripts en tekst met Windows-regeleinden (CRLF).
     if (/\.(bat|ps1|txt)$/i.test(file.name)) data = Buffer.from(data.toString('utf8').replace(/\r?\n/g, '\r\n'), 'utf8');
     archive.append(data, { name: file.name });
   });
-  archive.append(Buffer.from(latestVersion() + '\r\n', 'utf8'), { name: pkg.root + 'VERSIE.txt' });
+  archive.append(Buffer.from(version + '\r\n', 'utf8'), { name: pkg.root + 'VERSIE.txt' });
   archive.finalize();
 }
 
@@ -2501,6 +2521,7 @@ function sendAdminPage(res, base, back) {
     passwordOn: !!ownerPassword(),
     version: latestVersion(),
     releases: readReleases(),
+    stable: readStableVersions(),
     packages: Object.keys(adminPackages),
     stations: validFolders.map((folder) => {
       const st = (stationConfig.stations || []).find((s) => s.folder === folder) || {};
@@ -2516,10 +2537,11 @@ function sendAdminPage(res, base, back) {
   return res.send(html.replace('</head>', inject + '</head>'));
 }
 
-function sendAdminDownload(res, name) {
+function sendAdminDownload(res, name, stable) {
   if (!Object.prototype.hasOwnProperty.call(adminPackages, name)) return res.status(404).send('Onbekend pakket.');
+  if (stable && !readStableVersions().some((v) => v.version === stable)) return res.status(404).send('Onbekende versie.');
   try {
-    return sendAdminPackage(res, name);
+    return sendAdminPackage(res, name, stable || '');
   } catch (error) {
     console.error('Admin download error:', error.message);
     return res.status(500).send('Pakket kon niet gemaakt worden.');
@@ -2550,6 +2572,14 @@ app.get('/admin/download/:name', (req, res) => {
 app.get('/beheer/:key/download/:name', (req, res) => {
   if (!requireOwnerPage(req, res)) return;
   return sendAdminDownload(res, req.params.name);
+});
+app.get('/admin/download/versie/:version/:name', (req, res) => {
+  if (!requirePasswordPage(req, res)) return;
+  return sendAdminDownload(res, req.params.name, req.params.version);
+});
+app.get('/beheer/:key/download/versie/:version/:name', (req, res) => {
+  if (!requireOwnerPage(req, res)) return;
+  return sendAdminDownload(res, req.params.name, req.params.version);
 });
 
 // De oude openbare /browser is uitgeschakeld.

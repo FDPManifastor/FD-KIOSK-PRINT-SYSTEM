@@ -51,7 +51,7 @@
    <!-- 1. Downloads -->
    <section class="card">
     <h2>Downloads <span id="version" class="badge b-new"></span></h2>
-    <p class="muted">Altijd de nieuwste versie. Download op een andere pc en zet het op een USB-stick.</p>
+    <p class="muted">Altijd de nieuwste versie, ook als die nog niet getest is. Voor de kiosks liever een werkende versie hieronder. Download op een andere pc en zet het op een USB-stick.</p>
     <div class="grid2">
      <a class="dl" id="dl-install" href="#">
       <b>Nieuwe pc installeren</b>
@@ -74,6 +74,13 @@
       <li>Herstarten: Ja. Daarna een printtest doen en op Klaar drukken.</li>
      </ol>
     </details>
+   </section>
+
+   <!-- Werkende versies -->
+   <section class="card">
+    <h2>Werkende versies</h2>
+    <p class="muted">Versies die getest zijn en werken. Zo kun je altijd terug naar een versie die werkte: download het update-pakket van die versie en dubbelklik op Bijwerken.bat.</p>
+    <div id="stable"></div>
    </section>
 
    <!-- Dagoverzicht -->
@@ -173,6 +180,17 @@
         });
       });
     });
+
+    // Werkende versies
+    document.getElementById('stable').innerHTML = (A.stable || []).map(function (v, i) {
+      var link = base + '/download/versie/' + encodeURIComponent(v.version) + '/';
+      return '<div style="border:1px solid #e4e4e7;border-radius:12px;padding:12px 14px;margin:0 0 10px">'
+        + '<b>' + esc(v.version) + '</b> <span class="badge b-new">werkend</span>' + (i === 0 ? ' <span class="badge b-pc">nieuwste werkende</span>' : '')
+        + (v.date ? ' <span class="muted">' + esc(v.date) + '</span>' : '')
+        + (v.note ? '<p class="muted" style="margin:6px 0">' + esc(v.note) + '</p>' : '')
+        + '<a href="' + link + 'FD-Kiosk-update.zip">Update-pakket</a> &nbsp;·&nbsp; '
+        + '<a href="' + link + 'FD-Kiosk-installatie.zip">Installatie-pakket</a></div>';
+    }).join('') || '<p class="muted">Nog geen versie als werkend bewaard.</p>';
 
     // Wijzigingen
     document.getElementById('releases').innerHTML = (A.releases || []).map(function (r, i) {

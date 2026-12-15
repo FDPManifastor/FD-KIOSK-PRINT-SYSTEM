@@ -2,6 +2,16 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.15-5",
+      "date": "2026-12-15",
+      "title": "Admin: werkende versies bewaren",
+      "pc": false,
+      "items": [
+        "Nieuw blok 'Werkende versies' op de Admin-pagina: per geteste versie het update- en installatiepakket, om altijd terug te kunnen",
+        "2026.12.15-4 bewaard als werkend (getest op Amsterdam Copy 1)"
+      ]
+    },
+    {
       "version": "2026.12.15-4",
       "date": "2026-12-15",
       "title": "Snel printen, downloads printen en schone kiosk (test op Amsterdam Copy 1)",

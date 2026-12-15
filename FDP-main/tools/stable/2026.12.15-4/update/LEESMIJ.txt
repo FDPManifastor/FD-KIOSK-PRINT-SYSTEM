@@ -1,0 +1,15 @@
+FD KIOSK - BIJWERKEN
+====================
+
+Voor een kiosk-pc die al geinstalleerd is.
+
+1. Pak deze zip uit (bijv. op een USB-stick).
+2. Dubbelklik op Bijwerken.bat en klik op "Ja" bij de beheerdersvraag.
+3. Klaar: de nieuwste scripts staan in C:\kiosk en de taken zijn opnieuw gestart.
+   Herstart de pc als de melding daarom vraagt.
+
+Instellingen blijven staan: station, printer, printersleutel en printerwachtrijen.
+Wil je iets anders instellen (ander station, ander IP-adres)? Gebruik dan
+FD-Kiosk-installatie (Installeren.bat).
+
+Welke versie staat erop? Zie C:\kiosk\versie.txt
