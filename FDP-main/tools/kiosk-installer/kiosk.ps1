@@ -6,8 +6,8 @@
 # Schone kiosk (stations met freshChrome in stations.json): eindigt de sessie van de
 # klant ('Ik ben klaar' of door het personeel), dan sluit dit script Chrome, wist het
 # hele Chrome-profiel (geschiedenis, cache, cookies, inlogs, wachtwoorden) en start
-# Chrome meteen schoon opnieuw. Tijdens het wissen staat er een scherm
-# "Even geduld", zodat het niet op een storing lijkt. Bij het opstarten van de pc
+# Chrome meteen schoon opnieuw. Tijdens het wissen staat er een bedankscherm
+# ("Bedankt voor het gebruiken van onze service!"), zodat het niet op een storing lijkt. Bij het opstarten van de pc
 # begint Chrome ook schoon (als er geen sessie loopt).
 $map     = "C:\kiosk"
 $profiel = "$map\chrome-profiel"
@@ -65,7 +65,7 @@ function Clear-Profile([string]$why) {
     }
 }
 
-# Scherm "Even geduld" over alles heen, tot de nieuwe Chrome er staat.
+# Bedankscherm over alles heen, tot de nieuwe Chrome er staat.
 $script:splash = $null
 function Show-Splash {
     try {
@@ -83,7 +83,7 @@ function Show-Splash {
         $l.TextAlign = 'MiddleCenter'
         $l.Font = New-Object System.Drawing.Font('Segoe UI', 30, [System.Drawing.FontStyle]::Bold)
         $l.ForeColor = [System.Drawing.Color]::FromArgb(24, 24, 27)
-        $l.Text = "FD Printing Center`n`nEven geduld, de kiosk wordt klaargezet" + [Environment]::NewLine + "voor de volgende klant..."
+        $l.Text = "Bedankt voor het gebruiken van onze service!" + [Environment]::NewLine + [Environment]::NewLine + "Thank you for using our service" + [Environment]::NewLine + [Environment]::NewLine + "FD Printing Center"
         $f.Controls.Add($l)
         $f.Show()
         [System.Windows.Forms.Application]::DoEvents()
@@ -134,7 +134,7 @@ while ($true) {
         }
     }
 
-    # Even geduld-scherm weg zodra de nieuwe Chrome er een paar seconden staat.
+    # Bedankscherm weg zodra de nieuwe Chrome er een paar seconden staat.
     if ($splashUntil -and (Get-Date) -ge $splashUntil) { Hide-Splash; $splashUntil = $null }
     if ($script:splash) { [System.Windows.Forms.Application]::DoEvents() }
 
