@@ -2453,7 +2453,7 @@ const adminPackages = {
     root: 'FD-Kiosk-update/',
     parts: [
       ['update', '', ''],
-      ['kiosk-installer', 'kiosk.ps1', ''], ['kiosk-installer', 'stoppen.ps1', ''], ['kiosk-terugknop', 'terugknop.ps1', ''],
+      ['kiosk-installer', 'kiosk.ps1', ''], ['kiosk-installer', 'stoppen.ps1', ''], ['kiosk-installer', 'fd-logo.png', ''], ['kiosk-terugknop', 'terugknop.ps1', ''],
       ['direct-printen', 'print-watcher.ps1', ''], ['direct-printen', 'printer-teller.ps1', '']
     ]
   }

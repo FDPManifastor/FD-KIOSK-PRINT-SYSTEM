@@ -87,7 +87,7 @@ function Show-Splash {
         $f.BackColor = $black
         $left = [int]($screen.Width * 0.12)
         $width = $screen.Width - 2 * $left
-        $top = [int]($screen.Height * 0.28)
+        $top = [int]($screen.Height * 0.24)
         function Add-Text([string]$text, [float]$size, [bool]$bold, $color, [int]$y, [int]$h) {
             $l = New-Object System.Windows.Forms.Label
             $l.Text = $text
@@ -99,20 +99,47 @@ function Show-Splash {
             $l.Size = New-Object System.Drawing.Size($width, $h)
             $f.Controls.Add($l)
         }
-        # Rood label met lijntje
-        $line = New-Object System.Windows.Forms.Panel
-        $line.BackColor = $red
-        $line.Location = New-Object System.Drawing.Point($left, ($top + 14))
-        $line.Size = New-Object System.Drawing.Size(70, 4)
-        $f.Controls.Add($line)
-        $label = New-Object System.Windows.Forms.Label
-        $label.Text = 'F D   P R I N T I N G   C E N T E R'
-        $label.Font = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
-        $label.ForeColor = $red
-        $label.BackColor = $black
-        $label.Location = New-Object System.Drawing.Point(($left + 90), $top)
-        $label.Size = New-Object System.Drawing.Size(($width - 90), 34)
-        $f.Controls.Add($label)
+        # Logo (C:\kiosk\fd-logo.png): op donker altijd in een wit afgerond vlak (huisstijlgids).
+        # Geen logo-bestand? Dan het rode label met lijntje.
+        $logoFile = 'C:\kiosk\fd-logo.png'
+        if (Test-Path $logoFile) {
+            $boxW = 520; $boxH = 132
+            $box = New-Object System.Windows.Forms.Panel
+            $box.BackColor = $white
+            $box.Location = New-Object System.Drawing.Point($left, ($top - 70))
+            $box.Size = New-Object System.Drawing.Size($boxW, $boxH)
+            $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $r = 36
+            $path.AddArc(0, 0, $r, $r, 180, 90)
+            $path.AddArc($boxW - $r, 0, $r, $r, 270, 90)
+            $path.AddArc($boxW - $r, $boxH - $r, $r, $r, 0, 90)
+            $path.AddArc(0, $boxH - $r, $r, $r, 90, 90)
+            $path.CloseFigure()
+            $box.Region = New-Object System.Drawing.Region($path)
+            $pic = New-Object System.Windows.Forms.PictureBox
+            $pic.Image = [System.Drawing.Image]::FromFile($logoFile)
+            $pic.SizeMode = 'Zoom'
+            $pic.BackColor = $white
+            $pic.Location = New-Object System.Drawing.Point(28, 22)
+            $pic.Size = New-Object System.Drawing.Size(($boxW - 56), ($boxH - 44))
+            $box.Controls.Add($pic)
+            $f.Controls.Add($box)
+            $top = $top + 110
+        } else {
+            $line = New-Object System.Windows.Forms.Panel
+            $line.BackColor = $red
+            $line.Location = New-Object System.Drawing.Point($left, ($top + 14))
+            $line.Size = New-Object System.Drawing.Size(70, 4)
+            $f.Controls.Add($line)
+            $label = New-Object System.Windows.Forms.Label
+            $label.Text = 'F D   P R I N T I N G   C E N T E R'
+            $label.Font = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+            $label.ForeColor = $red
+            $label.BackColor = $black
+            $label.Location = New-Object System.Drawing.Point(($left + 90), $top)
+            $label.Size = New-Object System.Drawing.Size(($width - 90), 34)
+            $f.Controls.Add($label)
+        }
         Add-Text 'Bedankt voor je bezoek!' 54 $false $white ($top + 60) 110
         Add-Text 'Je kunt afrekenen bij de balie.' 28 $false $white ($top + 180) 60
         Add-Text 'Thank you for your visit. Please pay at the counter.' 16 $false $soft ($top + 250) 40

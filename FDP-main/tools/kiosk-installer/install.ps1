@@ -151,6 +151,7 @@ New-Item -ItemType Directory -Path $map -Force | Out-Null
 Copy-Item "$bron\kiosk.ps1"   "$map\kiosk.ps1"   -Force
 Copy-Item "$bron\stoppen.ps1" "$map\stoppen.ps1" -Force
 if (Test-Path "$bron\terugknop.ps1") { Copy-Item "$bron\terugknop.ps1" "$map\terugknop.ps1" -Force }
+if (Test-Path "$bron\fd-logo.png") { Copy-Item "$bron\fd-logo.png" "$map\fd-logo.png" -Force }
 Set-Content -Path "$map\station.txt" -Value $url -Encoding ASCII
 Set-Content -Path "$map\Kiosk-stoppen.bat" -Encoding ASCII -Value @(
     "@echo off",

@@ -16,7 +16,7 @@ try {
     }
 
     # Kiosk-bewaker en stoppen-script
-    foreach ($name in @('kiosk.ps1', 'stoppen.ps1')) {
+    foreach ($name in @('kiosk.ps1', 'stoppen.ps1', 'fd-logo.png')) {
         $src = Join-Path $here $name
         if (Test-Path $src) { Copy-Item -Force $src "C:\kiosk\$name"; $done.Add($name) }
     }
