@@ -408,6 +408,7 @@
       chosen: function (list, total) { return list.length === total ? 'All pages' : (list.length === 1 ? 'Page ' : 'Pages ') + list.join(', '); },
       busy: 'Preparing preview…', failed: 'The preview could not be prepared. Try another setting or ask staff.',
       summary: function (pages, sheets) { return (pages === 1 ? '1 page' : pages + ' pages') + ' on ' + (sheets === 1 ? '1 sheet' : sheets + ' sheets'); },
+      typeCount: 'Type a number', typeHint: 'Tap the number to type it', kpTitle: 'How many copies?', kpClear: 'Clear', kpOk: 'OK', kpMax: 'At most 99',
       print: 'Print', cancel: 'Cancel', sending: 'Sending to the printer…', sentShort: 'Sent ✓',
       sent: 'Sent to the printer. Collect your print at the printer.', sendFailed: 'Sending to the printer failed. Please try again or ask staff.'
     } : {
@@ -426,6 +427,7 @@
       chosen: function (list, total) { return list.length === total ? "Alle pagina's" : (list.length === 1 ? 'Pagina ' : "Pagina's ") + list.join(', '); },
       busy: 'Voorbeeld wordt gemaakt…', failed: 'Het voorbeeld lukte niet. Kies een andere instelling of vraag het personeel.',
       summary: function (pages, sheets) { return (pages === 1 ? '1 pagina' : pages + " pagina's") + ' op ' + (sheets === 1 ? '1 vel' : sheets + ' vellen'); },
+      typeCount: 'Aantal typen', typeHint: 'Tik op het getal om zelf te typen', kpTitle: 'Hoeveel exemplaren?', kpClear: 'Wissen', kpOk: 'OK', kpMax: 'Maximaal 99',
       print: 'Printen', cancel: 'Annuleren', sending: 'Je print gaat naar de printer…', sentShort: 'Verstuurd ✓',
       sent: 'Verstuurd naar de printer. Je print ligt zo bij de printer.', sendFailed: 'Versturen naar de printer lukte niet. Probeer het opnieuw of vraag het personeel.'
     };
@@ -494,6 +496,21 @@
         + '#fdp-hot .h-picked{margin:8px 0 0;font-size:1.05rem;font-weight:700;color:#047857}'
         + '#fdp-hot .h-preview{flex:1;min-width:0;display:flex;flex-direction:column}'
         + '#fdp-hot .h-frame{flex:1;min-height:0;width:100%;border:1px solid #e4e4e7;border-radius:14px;background:#f4f4f5}'
+        // Aantal typen (fastPrint): tik op het getal, dan cijfertoetsen.
+        + '#fdp-hot .h-num--edit{height:74px;border-radius:18px;border:3px dashed #059669;background:#ecfdf5;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font:inherit;font-size:2rem;font-weight:800;color:#18181b}'
+        + '#fdp-hot .h-num--edit b{font-weight:800}'
+        + '#fdp-hot .h-kp-hint{margin:8px 0 0;font-size:1rem;font-weight:700;color:#047857}'
+        + '#fdp-hot .h-kp{position:absolute;inset:0;z-index:3;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center}'
+        + '#fdp-hot .h-kp[hidden]{display:none}'
+        + '#fdp-hot .h-kp-card{width:min(460px,92%);background:#fff;border-radius:22px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:14px}'
+        + '#fdp-hot .h-kp-card h3{margin:0;text-align:center;font-size:1.6rem;font-weight:800;color:#18181b}'
+        + '#fdp-hot .h-kp-show{height:80px;border-radius:16px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;font-size:2.8rem;font-weight:800;color:#18181b;font-variant-numeric:tabular-nums}'
+        + '#fdp-hot .h-kp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}'
+        + '#fdp-hot .h-kp-grid button{height:70px;border-radius:16px;border:2px solid #d4d4d8;background:#fff;font-size:1.7rem;font-weight:800;color:#18181b;cursor:pointer}'
+        + '#fdp-hot .h-kp-grid [data-kp="clear"]{background:#f4f4f5;font-size:1.2rem}'
+        + '#fdp-hot .h-kp-grid [data-kp="ok"]{background:#059669;border-color:#059669;color:#fff;font-size:1.4rem}'
+        + '#fdp-hot .h-kp-grid [data-kp="ok"]:disabled{opacity:.4}'
+        + '#fdp-hot .h-kp-max{margin:0;text-align:center;font-size:1rem;color:#52525b}'
         // Snel voorbeeld (fastPrint): één pagina tegelijk, de rest pas als de klant bladert.
         + '#fdp-hot .h-pv{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}'
         + '#fdp-hot .h-pv[hidden]{display:none}'
@@ -550,8 +567,12 @@
       + (copiesOn || fixed
         ? '<div class="h-row"><span class="h-label">' + text.copies + '</span><div class="h-step">'
           + '<button type="button" class="h-btn" data-step="copies" data-delta="-1" aria-label="' + text.fewer + '">&minus;</button>'
-          + '<span class="h-num" data-num="copies">1</span>'
-          + '<button type="button" class="h-btn" data-step="copies" data-delta="1" aria-label="' + text.more + '">+</button></div></div>'
+          + (fast
+            ? '<button type="button" class="h-num h-num--edit" data-act="keypad" aria-label="' + text.typeCount + '"><b data-num="copies">1</b>'
+              + '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'
+            : '<span class="h-num" data-num="copies">1</span>')
+          + '<button type="button" class="h-btn" data-step="copies" data-delta="1" aria-label="' + text.more + '">+</button></div>'
+          + (fast ? '<p class="h-kp-hint">' + text.typeHint + '</p>' : '') + '</div>'
         : '<div></div>')
       + (fixed ? '<div></div>' : '<div class="h-row"><span class="h-label">' + text.paper + '</span><div class="h-chips">'
       + papers.map(function (p) { return chip('paper', p, p.toUpperCase()); }).join('') + '</div></div>')
@@ -577,6 +598,12 @@
       + '<div class="h-bar"><div class="h-sum" aria-live="polite"></div>'
       + '<button type="button" class="h-big h-cancel" data-act="cancel">' + text.cancel + '</button>'
       + '<button type="button" class="h-big h-print" data-act="print" disabled>' + text.print + '</button></div>'
+      // Cijfertoetsen voor het aantal (fastPrint).
+      + (fast ? '<div class="h-kp" hidden><div class="h-kp-card" role="dialog" aria-label="' + text.kpTitle + '"><h3>' + text.kpTitle + '</h3>'
+        + '<div class="h-kp-show" data-kp-show></div><div class="h-kp-grid">'
+        + ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(function (d) { return '<button type="button" data-kp="' + d + '">' + d + '</button>'; }).join('')
+        + '<button type="button" data-kp="clear">' + text.kpClear + '</button><button type="button" data-kp="0">0</button>'
+        + '<button type="button" data-kp="ok">' + text.kpOk + '</button></div><p class="h-kp-max">' + text.kpMax + '</p></div></div>' : '')
       // Tabblad: pagina's kiezen.
       + '<div class="h-pick" hidden>'
       + '<div class="h-head"><h2 class="h-title">' + text.pickTitle + '</h2><p class="h-sub">' + text.pickSub + '</p></div>'
@@ -653,6 +680,13 @@
     const pvLabel = overlay.querySelector('[data-pv-label]');
     const pdfDocs = {};
     let pvPage = 1;
+    let kpDraft = '';
+    function renderKeypad() {
+      const show = overlay.querySelector('[data-kp-show]');
+      if (!show) return;
+      show.textContent = kpDraft || '–';
+      overlay.querySelector('[data-kp="ok"]').disabled = !(Number(kpDraft) >= 1);
+    }
     let pvTask = null;
     let pvToken = 0;
     if (fast) { frame.style.display = 'none'; pv.hidden = false; }
@@ -961,6 +995,34 @@
         if (finished) return;
         const target = event.target && event.target.closest ? event.target : null;
         if (!target) return;
+
+        // Cijfertoetsen: tikken naast het venster = annuleren.
+        const kp = overlay.querySelector('.h-kp');
+        if (kp && !kp.hidden) {
+          const key = target.closest('[data-kp]');
+          if (!target.closest('.h-kp-card')) { kp.hidden = true; return; }
+          if (!key) return;
+          const value = key.getAttribute('data-kp');
+          if (value === 'clear') kpDraft = '';
+          else if (value === 'ok') {
+            const n = Number(kpDraft);
+            if (n >= 1) {
+              state.copies = Math.min(maxCopies, n);
+              kp.hidden = true;
+              render();
+              scheduleUpdate(50);
+            }
+            return;
+          } else if (kpDraft.length < 2) kpDraft = (kpDraft === '0' ? '' : kpDraft) + value;
+          renderKeypad();
+          return;
+        }
+        if (target.closest('[data-act="keypad"]')) {
+          kpDraft = '';
+          renderKeypad();
+          kp.hidden = false;
+          return;
+        }
 
         const tile = target.closest('.h-page');
         if (tile) {

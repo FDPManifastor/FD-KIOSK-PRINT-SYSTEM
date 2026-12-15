@@ -11,6 +11,7 @@
         "Geen upload meer naar de server bij het printscherm; 2 of 4 per vel maakt de kiosk zelf",
         "Bestand wordt alvast opgehaald zodra de klant het aantikt",
         "Voorbeeld toont één pagina tegelijk (bladeren met pijltjes); Printen staat meteen aan en print altijd het hele bestand met de gekozen instellingen",
+        "Aantal zelf typen: tik op het getal (groene stippelrand met potloodje), dan cijfertoetsen tot 99",
         "Downloads printen: buiten de kiosk een balk bovenin (Terug naar de kiosk, open vensters, Mijn downloads)",
         "Na een download uit mail, chat of website een pop-up 'Print je bestand hier' die direct 'Controleer je print' opent",
         "Schone kiosk: na de sessie wist de server de bestanden meteen en start Chrome met een volledig leeg profiel (geen geschiedenis, cache of inlogs)",
