@@ -207,7 +207,8 @@ async function layout(items, rawOpts) {
 
   const outPages = Math.ceil(queue.length / perSheet);
   return {
-    buffer: Buffer.from(await out.save()),
+    // In de browser (kiosk) is er geen Buffer: dan gewoon de bytes.
+    buffer: typeof Buffer !== 'undefined' ? Buffer.from(await out.save()) : await out.save(),
     sourcePages,
     printedSides, // bedrukte kanten (zo telt de printer)
     paperSheets: opts.duplex ? Math.ceil(outPages / 2) : outPages,

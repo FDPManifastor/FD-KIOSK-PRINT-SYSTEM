@@ -3,6 +3,9 @@
 # Draait op de kiosk-pc (Taakplanner-taak "FD Kiosk Printen", bij aanmelden).
 #  1. De kiosk downloadt bij "Printen" een PDF naar C:\kiosk\print\_Inbox met het
 #     printprofiel in de naam, bijv. FDP__ZW_A4_Dubbelzijdig__test_copy1__20261212-190512-123.pdf
+#     Met snel printen (fastPrint) is het het origineel met de opdracht in de naam:
+#     FDP2__KL_A4_Enkelzijdig__copy1__20261215-211530-123__c5__p1-3+5__fit.pdf
+#     (5 exemplaren, pagina 1-3 en 5, passend; 'shrink' = ware grootte).
 #  2. Dit script zet hem in de map van dat profiel (bijv. ZW_A4_Dubbelzijdig).
 #  3. Elke profielmap wordt geprint naar zijn eigen Windows-printerwachtrij, met
 #     SumatraPDF en vaste instellingen (papier, kleur, enkel-/dubbelzijdig).
@@ -60,7 +63,11 @@ foreach ($dir in @($inbox, $busy, $done, $failed) + @($profiles.Keys | ForEach-O
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 
-$namePattern = '^FDP__([A-Za-z0-9_]+?)__.*\.pdf$'
+$namePattern = '^FDP2?__([A-Za-z0-9_]+?)__.*\.pdf$'
+# Snel printen (fastPrint): het origineel met de opdracht in de naam, bijv.
+# FDP2__KL_A4_Dubbelzijdig__copy1__20261215-211530-123__c5__p1-3+5__fit.pdf
+$ticketPattern = '__(\d{8}-\d{6}-\d{3})__c(\d{1,2})__p(all|[0-9+\-]{1,200})__(fit|shrink)\.pdf$'
+$script:directPdf = $false
 
 # Is het bestand helemaal geschreven (niet meer in gebruik door Chrome)?
 function Test-FileReady([string]$path) {
@@ -111,18 +118,81 @@ function Invoke-PrintFolders {
     }
 }
 
+# Opdracht uit de bestandsnaam (FDP2): aantal, pagina's, schaal en het moment van Printen.
+function Get-Ticket([string]$name) {
+    $m = [regex]::Match($name, $ticketPattern)
+    if (-not $m.Success) { return $null }
+    $clicked = $null
+    try { $clicked = [datetime]::ParseExact($m.Groups[1].Value, 'yyyyMMdd-HHmmss-fff', $null) } catch { }
+    $copies = [math]::Max(1, [math]::Min(99, [int]$m.Groups[2].Value))
+    $pages = if ($m.Groups[3].Value -eq 'all') { '' } else { $m.Groups[3].Value -replace '\+', ',' }
+    return @{ copies = $copies; pages = $pages; scale = $m.Groups[4].Value; clicked = $clicked }
+}
+
+# Rechtstreeks naar de printer (directPdf): PJL-opdracht + PDF via poort 9100.
+# Alleen voor printers met PDF direct print; pagina's kiezen kan zo niet (dan SumatraPDF).
+function Send-DirectPdf([string]$path, [string]$key, $ticket) {
+    $ip = [string]$config.printerIp
+    if (-not $ip) { throw 'geen printerIp in print-config.json' }
+    $esc = [char]27
+    $lines = @("$esc%-12345X@PJL", '@PJL JOB NAME="FDP"')
+    $copies = if ($ticket) { $ticket.copies } else { 1 }
+    $lines += "@PJL SET COPIES=$copies"
+    $lines += $(if ($key -like '*Dubbelzijdig') { '@PJL SET DUPLEX=ON' } else { '@PJL SET DUPLEX=OFF' })
+    if ($key -like '*Dubbelzijdig') { $lines += '@PJL SET BINDING=LONGEDGE' }
+    $lines += $(if ($key -like 'ZW_*') { '@PJL SET RENDERMODE=GRAYSCALE' } else { '@PJL SET RENDERMODE=COLOR' })
+    $lines += $(if ($key -like '*_A3_*') { '@PJL SET PAPER=A3' } else { '@PJL SET PAPER=A4' })
+    $lines += '@PJL ENTER LANGUAGE=PDF'
+    $header = [Text.Encoding]::ASCII.GetBytes(($lines -join "`r`n") + "`r`n")
+    $footer = [Text.Encoding]::ASCII.GetBytes("$esc%-12345X@PJL EOJ`r`n$esc%-12345X")
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $connect = $client.BeginConnect($ip, 9100, $null, $null)
+        if (-not $connect.AsyncWaitHandle.WaitOne(5000)) { throw "printer $ip antwoordt niet op poort 9100" }
+        $client.EndConnect($connect)
+        $client.SendTimeout = 60000
+        $stream = $client.GetStream()
+        $stream.Write($header, 0, $header.Length)
+        $fs = [System.IO.File]::OpenRead($path)
+        try { $fs.CopyTo($stream) } finally { $fs.Close() }
+        $stream.Write($footer, 0, $footer.Length)
+        $stream.Flush()
+    } finally {
+        $client.Close()
+    }
+}
+
 function Invoke-PrintFile([string]$key, $file) {
     $prof = $profiles[$key]
     $sizeKb = [math]::Round($file.Length / 1KB)
+    $arrived = $file.LastWriteTime
+    $ticket = Get-Ticket $file.Name
     $working = Get-FreeName $busy $file.Name
     try { Move-Item -Path $file.FullName -Destination $working -ErrorAction Stop } catch { return }
 
+    # SumatraPDF-instellingen: die van de map, plus de opdracht (aantal, pagina's, schaal).
+    $settings = [string]$prof.settings
+    $what = ''
+    if ($ticket) {
+        $extra = @()
+        if ($ticket.pages) { $extra += $ticket.pages }
+        $extra += $ticket.scale
+        if ($ticket.copies -gt 1) { $extra += ([string]$ticket.copies + 'x'); $extra += 'collate' }
+        $settings = $settings + ',' + ($extra -join ',')
+        $what = ", $($ticket.copies)x, pagina's " + $(if ($ticket.pages) { $ticket.pages } else { 'alle' }) + ", $($ticket.scale)"
+    }
+
+    $started = Get-Date
     $ok = $false
     $reason = ''
-    if (-not (Test-Path $config.sumatra)) {
+    $via = 'SumatraPDF'
+    if ($script:directPdf -and $config.printerIp -and (-not $ticket -or -not $ticket.pages)) {
+        $via = 'rechtstreeks'
+        try { Send-DirectPdf $working $key $ticket; $ok = $true } catch { $reason = 'rechtstreeks: ' + $_.Exception.Message }
+    } elseif (-not (Test-Path $config.sumatra)) {
         $reason = 'SumatraPDF niet gevonden: ' + $config.sumatra
     } else {
-        $sumatraArgs = @('-print-to', ('"' + $prof.printer + '"'), '-print-settings', ('"' + $prof.settings + '"'), '-silent', '-exit-on-print', ('"' + $working + '"'))
+        $sumatraArgs = @('-print-to', ('"' + $prof.printer + '"'), '-print-settings', ('"' + $settings + '"'), '-silent', '-exit-on-print', ('"' + $working + '"'))
         try {
             $proc = Start-Process -FilePath $config.sumatra -ArgumentList $sumatraArgs -PassThru -WindowStyle Hidden
             if ($proc.WaitForExit(180000)) {
@@ -136,12 +206,18 @@ function Invoke-PrintFile([string]$key, $file) {
         }
     }
 
+    # Tijden: Printen gedrukt -> in de map (download), in de map -> start, start -> naar de printer.
+    $ended = Get-Date
+    $times = ''
+    if ($ticket -and $ticket.clicked) { $times += ('klik>map {0:N1}s, ' -f [math]::Max(0, ($arrived - $ticket.clicked).TotalSeconds)) }
+    $times += ('wachten {0:N1}s, {1} {2:N1}s' -f [math]::Max(0, ($started - $arrived).TotalSeconds), $via, ($ended - $started).TotalSeconds)
+
     if ($ok) {
         Move-Item -Force $working (Get-FreeName $done $file.Name) -ErrorAction SilentlyContinue
-        Write-Log "Geprint: $key naar '$($prof.printer)' ($sizeKb kB)."
+        Write-Log "Geprint: $key naar '$($prof.printer)' ($sizeKb kB$what) | $times"
     } else {
         Move-Item -Force $working (Get-FreeName $failed $file.Name) -ErrorAction SilentlyContinue
-        Write-Log "FOUT bij printen $key ($sizeKb kB): $reason"
+        Write-Log "FOUT bij printen $key ($sizeKb kB$what): $reason | $times"
     }
 }
 
@@ -178,6 +254,7 @@ function Get-SessionState {
     try {
         $r = Invoke-RestMethod -Uri ($config.server.TrimEnd('/') + '/station/status/' + $station) -TimeoutSec 8 -UseBasicParsing
         $active = ($r.status -eq 'active' -or $r.status -eq 'paused')
+        $script:directPdf = [bool]$r.directPdf
         return @{ active = $active; key = ([string]$r.status + '|' + [string]$r.startedAt); startedAt = [string]$r.startedAt }
     } catch {
         return $null

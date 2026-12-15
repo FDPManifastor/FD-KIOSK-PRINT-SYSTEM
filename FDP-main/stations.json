@@ -1,5 +1,5 @@
 {
-  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). safePreview: in het Bestandsvoorbeeld de werkbalk van Chrome (printer, presenteren, downloaden) verbergen. linkGuard: mailknoppen eerst een uitlegvenster (uitloggen, terugknop) en geopende vensters sluiten aan het eind van de sessie. printConfirm: eerst het scherm 'Controleer je print' tonen, de klant drukt zelf op Printen. printFit: in dat scherm de keuze 'Passend op A4/A3' tonen, bv. [\"a4\",\"a3\"] of false. printCopies: in dat scherm ook het aantal exemplaren (- 1 +) tonen. hotFolderPrint: 'Printen' downloadt de printklare PDF naar de printmappen op de kiosk-pc (zwart-wit/kleur en enkel-/dubbelzijdig kiezen); het printscript daar print hem direct en wist alles aan het eind van de sessie (zie tools/direct-printen). autoUpdate: na een deploy herlaadt de kioskpagina vanzelf zodra er geen sessie loopt, zodat altijd de nieuwste versie draait. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
+  "_uitleg": "printPricing: prijs per pagina in centen met staffels [tot en met aantal, centen]; null = alles daarboven. onRequestFrom: vanaf dit aantal toont de prijslijst 'Op aanvraag'. Eén plek voor alle stations. analytics: anonieme tikdata van het kioskscherm naar de analyse (Neon). safePreview: in het Bestandsvoorbeeld de werkbalk van Chrome (printer, presenteren, downloaden) verbergen. linkGuard: mailknoppen eerst een uitlegvenster (uitloggen, terugknop) en geopende vensters sluiten aan het eind van de sessie. printConfirm: eerst het scherm 'Controleer je print' tonen, de klant drukt zelf op Printen. printFit: in dat scherm de keuze 'Passend op A4/A3' tonen, bv. [\"a4\",\"a3\"] of false. printCopies: in dat scherm ook het aantal exemplaren (- 1 +) tonen. hotFolderPrint: 'Printen' downloadt de printklare PDF naar de printmappen op de kiosk-pc (zwart-wit/kleur en enkel-/dubbelzijdig kiezen); het printscript daar print hem direct en wist alles aan het eind van de sessie (zie tools/direct-printen). fastPrint: (met hotFolderPrint) het origineel printen; aantal, pagina's, zijden en passend/ware grootte gaan als opdracht in de bestandsnaam mee (FDP2__...) en het printscript stelt ze in. 2 of 4 per vel maakt de kiosk zelf, niet de server. Vereist het nieuwe printscript op de pc (Bijwerken). directPdf: het printscript stuurt de PDF rechtstreeks naar de printer (poort 9100) in plaats van via SumatraPDF; alleen aanzetten als de printer PDF direct print ondersteunt. autoUpdate: na een deploy herlaadt de kioskpagina vanzelf zodra er geen sessie loopt, zodat altijd de nieuwste versie draait. 'defaults' geldt voor elk station; een station kan elke instelling zelf overschrijven. Na een wijziging de server herstarten (Render doet dat bij elke deploy). Nieuw station: hier toevoegen, dan 'python3 tools/rollout_stations.py public' draaien.",
   "defaults": {
     "pricing": { "baseCents": 95, "baseMinutes": 10, "stepCents": 5, "stepMinutes": 1 },
     "selfFinish": true,
@@ -16,6 +16,8 @@
     "safePreview": false,
     "linkGuard": false,
     "hotFolderPrint": false,
+    "fastPrint": false,
+    "directPdf": false,
     "autoUpdate": false,
     "printFit": ["a4", "a3"],
     "printCopies": false,
@@ -35,7 +37,7 @@
     "hoogvliet": { "label": "Hoogvliet" }
   },
   "stations": [
-    { "folder": "copy1", "label": "COPY 1", "name": "AMSTERDAM COPY 1", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
+    { "folder": "copy1", "label": "COPY 1", "name": "AMSTERDAM COPY 1", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "fastPrint": true, "autoUpdate": true },
     { "folder": "copy2", "label": "COPY 2", "name": "AMSTERDAM COPY 2", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
     { "folder": "copy3", "label": "COPY 3", "name": "AMSTERDAM COPY 3", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
     { "folder": "copy4", "label": "COPY 4", "name": "AMSTERDAM COPY 4", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
@@ -44,7 +46,7 @@
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
     { "folder": "hoogvliet_copy1", "label": "HOOGVLIET COPY 1", "location": "hoogvliet" },
     { "folder": "hoogvliet_copy2", "label": "HOOGVLIET COPY 2", "location": "hoogvliet" },
-    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCopies": true, "printCounting": true, "analytics": true, "safePreview": true, "linkGuard": true, "hotFolderPrint": true, "autoUpdate": true, "lightspeedSync": true, "lightspeedRegister": "test" }
+    { "folder": "test_copy1", "label": "TEST COPY 1", "location": null, "test": true, "printCopies": true, "printCounting": true, "analytics": true, "safePreview": true, "linkGuard": true, "hotFolderPrint": true, "fastPrint": true, "autoUpdate": true, "lightspeedSync": true, "lightspeedRegister": "test" }
   ],
   "lightspeed": {
     "_uitleg": "Koppeling met Lightspeed Retail (X-Series): bij 'Betaald' komt de sessie als bon in Lightspeed. Alleen voor stations met lightspeedSync: true. Inloggen gaat via OAuth: Client ID en Client Secret staan NIET hier maar in Render (LIGHTSPEED_CLIENT_ID, LIGHTSPEED_CLIENT_SECRET); daarna eenmalig 'Verbind met Lightspeed' op de Lightspeed-pagina. domainPrefix: alleen dit Lightspeed-account mag gekoppeld worden. redirectUrl: moet exact gelijk zijn aan de redirect-URL van de applicatie in het Developer Portal. De ID's hieronder zijn op te zoeken via /beheer/<sleutel>/lightspeed. saleState 'closed' = afgeronde bon met betaling (PIN/contant kiest het personeel); 'parked' = geparkeerde bon die op de kassa wordt afgerekend. registers: kassa per locatie (sleutel = location, of lightspeedRegister van het station).",

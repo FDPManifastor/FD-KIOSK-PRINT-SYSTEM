@@ -529,6 +529,8 @@
     items().forEach(function (li) {
       li.classList.toggle('fdp-is-picked', hotOn() && li.getAttribute('data-file-name') === name);
     });
+    // Snel printen: het bestand alvast ophalen.
+    if (name && typeof window.fdpPrefetch === 'function') window.fdpPrefetch(name);
     renderBar();
   }
   function renderBar() {

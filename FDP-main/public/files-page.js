@@ -324,6 +324,66 @@
   // "Printen" downloadt de PDF als FDP__<map>__<station>__<tijd>.pdf naar de inbox;
   // het printscript op de pc print hem (zie tools/direct-printen).
   // ---------------------------------------------------------------------------
+  // pdf-lib + dezelfde opmaak als de server, maar in de browser (fastPrint).
+  let layoutLibPromise = null;
+  function loadLayoutLib() {
+    if (window.FDPLayout) return Promise.resolve(window.FDPLayout);
+    if (!layoutLibPromise) {
+      const load = function (src) {
+        return new Promise(function (resolve, reject) {
+          const script = document.createElement('script');
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = function () { reject(new Error('Laden mislukt: ' + src)); };
+          document.head.appendChild(script);
+        });
+      };
+      layoutLibPromise = (window.PDFLib ? Promise.resolve() : load('/vendor/pdf-lib/pdf-lib.min.js'))
+        .then(function () { return load('/vendor/pdf-layout.js'); })
+        .then(function () {
+          if (!window.FDPLayout) throw new Error('FDPLayout ontbreekt');
+          return window.FDPLayout;
+        })
+        .catch(function (error) { layoutLibPromise = null; throw error; });
+    }
+    return layoutLibPromise;
+  }
+
+  // Alvast ophalen zodra de klant een bestand aantikt (fastPrint): dan staat het er al
+  // als het printscherm opengaat. Hooguit de laatste 3 bestanden in het geheugen.
+  const prefetchByUrl = new Map();
+  const prefetchPdfUrlByName = new Map();
+  function fastPrintOn() {
+    const timerApi = window.FDPStationTimer;
+    const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    return !!(station && station.fastPrint && station.hotFolderPrint);
+  }
+  function rememberPrefetch(map, key, value) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > 3) map.delete(map.keys().next().value);
+  }
+  window.fdpPrefetch = function (fileName) {
+    try {
+      if (!fileName || !fastPrintOn()) return;
+      const encoded = encodeURIComponent(fileName);
+      const extension = fileExtensionFromName(fileName);
+      if (extension === 'pdf') {
+        const url = buildAssetUrl('preview', encoded);
+        if (prefetchByUrl.has(url)) return;
+        const promise = fetch(url).then(function (r) { if (!r.ok) throw new Error('Status ' + r.status); return r.blob(); });
+        promise.catch(function () { prefetchByUrl.delete(url); });
+        rememberPrefetch(prefetchByUrl, url, promise);
+      } else if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif'].includes(extension)) {
+        if (prefetchPdfUrlByName.has(encoded)) return;
+        const promise = getPdfBlobUrl(encoded);
+        promise.catch(function () { prefetchPdfUrlByName.delete(encoded); });
+        rememberPrefetch(prefetchPdfUrlByName, encoded, promise);
+      }
+    } catch (error) { /* alvast ophalen is een extraatje */ }
+  };
+  window.fdpPrefetched = function (url) { return prefetchByUrl.get(url) || null; };
+
   function hotFolderOn(source) {
     const timerApi = window.FDPStationTimer;
     const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
@@ -388,6 +448,12 @@
     let timer = null;
     let moreOpen = false;
     const cache = {};
+    // fastPrint: het origineel printen met de instellingen als opdracht (geen nieuwe PDF,
+    // geen upload). Alleen 2/4 per vel of dubbelzijdig met oneven pagina's en meer
+    // exemplaren maakt de kiosk zelf een PDF (in de browser, niet op de server).
+    const fast = !!stationInfo.fastPrint && !fixed;
+    let currentTicket = null;
+    let frameLoaded = false;
 
     const previous = document.getElementById('fdp-hot');
     if (previous) previous.remove();
@@ -569,14 +635,55 @@
     }
 
     function showUrl(url) {
+      if (url === currentUrl && frameLoaded) {
+        // Zelfde PDF (bijv. alleen het aantal veranderd): niet opnieuw laden.
+        if (!finished) printButton.disabled = false;
+        return;
+      }
       currentUrl = url;
+      frameLoaded = false;
       printButton.disabled = true;
       frame.src = url + '#toolbar=0&navpanes=0&view=Fit';
     }
 
     async function originalBlob() {
+      if (!cache.original && fast && typeof window.fdpPrefetched === 'function') {
+        const early = window.fdpPrefetched(source.url);
+        if (early) cache.original = await early.catch(function () { return null; });
+      }
       if (!cache.original) cache.original = await (await fetch(source.url)).blob();
       return cache.original;
+    }
+
+    // Snelle weg: bepaalt zelf het aantal pagina's en vellen; geeft false als het niet lukt.
+    async function updateFast(query, opts) {
+      const api = await loadLayoutLib();
+      const original = await originalBlob();
+      if (!cache.bytes) cache.bytes = new Uint8Array(await original.arrayBuffer());
+      if (!totalPages) totalPages = (await api.info(cache.bytes)).pages;
+      const count = state.selected ? state.selected.filter(function (n) { return n <= totalPages; }).length : totalPages;
+      const asIs = opts.size === 'full' && !(opts.duplex && count % 2 === 1 && state.copies > 1);
+      if (asIs) {
+        if (!cache.originalUrl) cache.originalUrl = URL.createObjectURL(new Blob([original], { type: 'application/pdf' }));
+        const perCopy = opts.duplex ? Math.ceil(count / 2) : count;
+        cache[query] = {
+          url: cache.originalUrl,
+          info: { sides: count * state.copies, sheets: perCopy * state.copies },
+          ticket: { copies: state.copies, pages: opts.pages, scale: state.scale }
+        };
+      } else {
+        const result = await api.layout([{ buffer: cache.bytes }], {
+          paper: state.paper, size: opts.size, copies: state.copies, maxCopies: 99, collate: true, orient: 'auto',
+          duplex: opts.duplex, scale: state.scale === 'actual' ? 'actual' : 'fit', pages: opts.pages
+        });
+        totalPages = result.sourcePages || totalPages;
+        cache[query] = {
+          url: URL.createObjectURL(new Blob([result.buffer], { type: 'application/pdf' })),
+          info: { sides: result.printedSides, sheets: result.paperSheets },
+          ticket: null
+        };
+      }
+      return true;
     }
 
     async function update() {
@@ -590,11 +697,29 @@
         + (duplex ? '&duplex=1' : '') + (spec ? '&pages=' + encodeURIComponent(spec) : '');
       if (cache[query]) {
         lastInfo = cache[query].info;
+        currentTicket = cache[query].ticket || null;
         note.textContent = '';
         render();
         return showUrl(cache[query].url);
       }
       printButton.disabled = true;
+      if (fast) {
+        note.textContent = cache.bytes ? '' : text.busy;
+        try {
+          await updateFast(query, { size: size, duplex: duplex, pages: spec });
+          if (mine !== request || finished) return;
+          lastInfo = cache[query].info;
+          currentTicket = cache[query].ticket || null;
+          note.textContent = '';
+          render();
+          return showUrl(cache[query].url);
+        } catch (error) {
+          // Lukt het niet in de browser (bijv. een vreemde PDF), dan de oude weg via de server.
+          console.warn('Snel printen niet mogelijk, via de server:', error);
+          if (mine !== request || finished) return;
+        }
+      }
+      currentTicket = null;
       if (fixed && fixed.build) {
         // Vel uit Impose: de PDF wordt hier gemaakt, zonder de server (sneller).
         const local = fixed.build(state.copies);
@@ -722,7 +847,13 @@
       const pad = function (n, size) { return String(n).padStart(size || 2, '0'); };
       const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-'
         + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '-' + pad(now.getMilliseconds(), 3);
-      const name = 'FDP__' + folderProfile() + '__' + config.folderName + '__' + stamp + '.pdf';
+      // Met opdracht (fastPrint): FDP2__<map>__<station>__<tijd>__c<aantal>__p<pagina's>__<fit|shrink>.pdf
+      // Het printscript zet aantal, pagina's en schaal in SumatraPDF; het origineel blijft zoals het is.
+      const ticket = currentTicket;
+      const name = ticket
+        ? 'FDP2__' + folderProfile() + '__' + config.folderName + '__' + stamp + '__c' + ticket.copies
+          + '__p' + (ticket.pages ? ticket.pages.replace(/,/g, '+') : 'all') + '__' + (ticket.scale === 'actual' ? 'shrink' : 'fit') + '.pdf'
+        : 'FDP__' + folderProfile() + '__' + config.folderName + '__' + stamp + '.pdf';
       const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
@@ -749,6 +880,7 @@
     return new Promise(function (resolve) {
       frame.addEventListener('load', function () {
         if (!currentUrl) return;
+        frameLoaded = true;
         setTimeout(function () { if (!finished) printButton.disabled = false; }, 600);
       });
 
@@ -2161,7 +2293,9 @@
     if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'pdf'].includes(extension) || isOfficePdfExtension(extension)) {
       const shouldConvertToPdf = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif'].includes(extension) || isOfficePdfExtension(extension);
       const printableUrl = shouldConvertToPdf
-        ? (currentPreviewPdfObjectUrl || await getPdfBlobUrl(encodedFileName))
+        ? (currentPreviewPdfObjectUrl
+          || (prefetchPdfUrlByName.has(encodedFileName) ? await prefetchPdfUrlByName.get(encodedFileName).catch(function () { return getPdfBlobUrl(encodedFileName); }) : null)
+          || await getPdfBlobUrl(encodedFileName))
         : buildAssetUrl('preview', encodedFileName);
       // currentPreviewPdfObjectUrl wordt nog door de voorbeeldweergave gebruikt,
       // dus die niet vrijgeven.

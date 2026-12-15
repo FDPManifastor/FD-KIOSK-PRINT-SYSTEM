@@ -111,6 +111,23 @@ const activeSessionOwners = new Map();
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build'), {
   setHeaders: (res, filePath) => { if (filePath.endsWith('.mjs')) res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); }
 }));
+// Dezelfde opmaak als /fit-pdf, maar in de browser van de kiosk (fastPrint): geen upload naar de server.
+app.use('/vendor/pdf-lib', express.static(path.join(__dirname, 'node_modules', 'pdf-lib', 'dist')));
+let browserLayoutJs = null;
+app.get('/vendor/pdf-layout.js', (req, res) => {
+  try {
+    if (!browserLayoutJs) {
+      const code = fs.readFileSync(path.join(__dirname, 'pdf-layout.js'), 'utf8');
+      browserLayoutJs = '(function(){var module={exports:{}};var require=function(){return window.PDFLib;};\n'
+        + code + '\nwindow.FDPLayout=module.exports;})();\n';
+    }
+    res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(browserLayoutJs);
+  } catch (error) {
+    res.status(500).send('// pdf-layout niet beschikbaar');
+  }
+});
 app.use(express.static(publicDir));
 
 app.get('/qr', async (req, res) => {
@@ -1529,7 +1546,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), fastPrint: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).fastPrint), directPdf: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).directPdf), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
