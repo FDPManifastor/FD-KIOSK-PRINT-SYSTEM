@@ -494,6 +494,13 @@
         + '#fdp-hot .h-picked{margin:8px 0 0;font-size:1.05rem;font-weight:700;color:#047857}'
         + '#fdp-hot .h-preview{flex:1;min-width:0;display:flex;flex-direction:column}'
         + '#fdp-hot .h-frame{flex:1;min-height:0;width:100%;border:1px solid #e4e4e7;border-radius:14px;background:#f4f4f5}'
+        // Snel voorbeeld (fastPrint): één pagina tegelijk, de rest pas als de klant bladert.
+        + '#fdp-hot .h-pv{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}'
+        + '#fdp-hot .h-pv[hidden]{display:none}'
+        + '#fdp-hot .h-pv-stage{flex:1;min-height:0;border:1px solid #e4e4e7;border-radius:14px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;overflow:hidden}'
+        + '#fdp-hot .h-pv-stage canvas{max-width:100%;max-height:100%;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.18)}'
+        + '#fdp-hot .h-pv-nav{display:flex;align-items:center;justify-content:center;gap:16px}'
+        + '#fdp-hot .h-pv-nav span{min-width:220px;text-align:center;font-size:1.15rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-note{min-height:1.5em;margin:8px 0 0;font-size:1.1rem;font-weight:700;color:#b45309}'
         + '#fdp-hot .h-bar{display:flex;align-items:center;gap:18px;padding:14px 26px 20px;border-top:1px solid #f4f4f5;margin-top:8px}'
         + '#fdp-hot .h-sum{flex:1;font-size:1.4rem;font-weight:800;color:#18181b}'
@@ -562,7 +569,11 @@
       + chip('perSheet', '1', '1') + chip('perSheet', '2', '2') + chip('perSheet', '4', '4') + '</div></div>'
       + '</div>')
       + '</div>'
-      + '<div class="h-preview"><iframe class="h-frame" title="print"></iframe><p class="h-note" aria-live="polite"></p></div></div>'
+      + '<div class="h-preview"><iframe class="h-frame" title="print"></iframe>'
+      + '<div class="h-pv" hidden><div class="h-pv-stage"><canvas aria-label="' + text.title + '"></canvas></div>'
+      + '<div class="h-pv-nav"><button type="button" class="h-btn" data-act="pv-prev" aria-label="&lsaquo;">&lsaquo;</button>'
+      + '<span data-pv-label></span><button type="button" class="h-btn" data-act="pv-next" aria-label="&rsaquo;">&rsaquo;</button></div></div>'
+      + '<p class="h-note" aria-live="polite"></p></div></div>'
       + '<div class="h-bar"><div class="h-sum" aria-live="polite"></div>'
       + '<button type="button" class="h-big h-cancel" data-act="cancel">' + text.cancel + '</button>'
       + '<button type="button" class="h-big h-print" data-act="print" disabled>' + text.print + '</button></div>'
@@ -634,7 +645,69 @@
       return parts.join(',');
     }
 
+    // ---------------------------------------------------------- snel voorbeeld (fastPrint)
+    // Printen staat meteen aan zodra het bestand er is; het voorbeeld tekent alleen de
+    // pagina die je ziet. Geprint wordt altijd het hele bestand met de gekozen instellingen.
+    const pv = overlay.querySelector('.h-pv');
+    const pvCanvas = overlay.querySelector('.h-pv-stage canvas');
+    const pvLabel = overlay.querySelector('[data-pv-label]');
+    const pdfDocs = {};
+    let pvPage = 1;
+    let pvTask = null;
+    let pvToken = 0;
+    if (fast) { frame.style.display = 'none'; pv.hidden = false; }
+
+    async function loadPdfjs() {
+      const pdfjs = await import('/vendor/pdfjs/pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+      return pdfjs;
+    }
+    function pdfDocFor(url) {
+      if (!pdfDocs[url]) {
+        pdfDocs[url] = loadPdfjs().then(function (pdfjs) { return pdfjs.getDocument({ url: url }).promise; });
+        pdfDocs[url].catch(function () { delete pdfDocs[url]; });
+      }
+      return pdfDocs[url];
+    }
+    async function renderPreview() {
+      const token = ++pvToken;
+      const url = currentUrl;
+      if (!url) return;
+      try {
+        const doc = await pdfDocFor(url);
+        if (token !== pvToken) return;
+        pvPage = Math.min(Math.max(1, pvPage), doc.numPages);
+        pvLabel.textContent = (en ? 'Page ' : 'Pagina ') + pvPage + (en ? ' of ' : ' van ') + doc.numPages;
+        overlay.querySelector('[data-act="pv-prev"]').disabled = pvPage <= 1;
+        overlay.querySelector('[data-act="pv-next"]').disabled = pvPage >= doc.numPages;
+        const page = await doc.getPage(pvPage);
+        if (token !== pvToken) return;
+        const stage = pvCanvas.parentElement;
+        const base = page.getViewport({ scale: 1 });
+        const fit = Math.min((stage.clientWidth - 24) / base.width, (stage.clientHeight - 24) / base.height);
+        const ratio = window.devicePixelRatio || 1;
+        const viewport = page.getViewport({ scale: Math.max(0.1, fit) * ratio });
+        if (pvTask) { try { pvTask.cancel(); } catch (error) { /* negeer */ } }
+        pvCanvas.width = Math.round(viewport.width);
+        pvCanvas.height = Math.round(viewport.height);
+        pvCanvas.style.width = Math.round(viewport.width / ratio) + 'px';
+        pvCanvas.style.height = Math.round(viewport.height / ratio) + 'px';
+        pvTask = page.render({ canvasContext: pvCanvas.getContext('2d'), viewport: viewport });
+        await pvTask.promise;
+      } catch (error) {
+        if (error && error.name === 'RenderingCancelledException') return;
+        console.warn('Voorbeeld tekenen lukte niet:', error);
+      }
+    }
+
     function showUrl(url) {
+      if (fast) {
+        if (url !== currentUrl) pvPage = state.selected && state.selected.length ? state.selected[0] : 1;
+        currentUrl = url;
+        if (!finished) printButton.disabled = false;
+        renderPreview();
+        return;
+      }
       if (url === currentUrl && frameLoaded) {
         // Zelfde PDF (bijv. alleen het aantal veranderd): niet opnieuw laden.
         if (!finished) printButton.disabled = false;
@@ -657,14 +730,12 @@
 
     // Snelle weg: bepaalt zelf het aantal pagina's en vellen; geeft false als het niet lukt.
     async function updateFast(query, opts) {
-      const api = await loadLayoutLib();
       const original = await originalBlob();
-      if (!cache.bytes) cache.bytes = new Uint8Array(await original.arrayBuffer());
-      if (!totalPages) totalPages = (await api.info(cache.bytes)).pages;
+      if (!cache.originalUrl) cache.originalUrl = URL.createObjectURL(new Blob([original], { type: 'application/pdf' }));
+      if (!totalPages) totalPages = (await pdfDocFor(cache.originalUrl)).numPages;
       const count = state.selected ? state.selected.filter(function (n) { return n <= totalPages; }).length : totalPages;
       const asIs = opts.size === 'full' && !(opts.duplex && count % 2 === 1 && state.copies > 1);
       if (asIs) {
-        if (!cache.originalUrl) cache.originalUrl = URL.createObjectURL(new Blob([original], { type: 'application/pdf' }));
         const perCopy = opts.duplex ? Math.ceil(count / 2) : count;
         cache[query] = {
           url: cache.originalUrl,
@@ -672,6 +743,8 @@
           ticket: { copies: state.copies, pages: opts.pages, scale: state.scale }
         };
       } else {
+        const api = await loadLayoutLib();
+        if (!cache.bytes) cache.bytes = new Uint8Array(await original.arrayBuffer());
         const result = await api.layout([{ buffer: cache.bytes }], {
           paper: state.paper, size: opts.size, copies: state.copies, maxCopies: 99, collate: true, orient: 'auto',
           duplex: opts.duplex, scale: state.scale === 'actual' ? 'actual' : 'fit', pages: opts.pages
@@ -704,7 +777,7 @@
       }
       printButton.disabled = true;
       if (fast) {
-        note.textContent = cache.bytes ? '' : text.busy;
+        note.textContent = cache.originalUrl ? '' : text.busy;
         try {
           await updateFast(query, { size: size, duplex: duplex, pages: spec });
           if (mine !== request || finished) return;
@@ -928,6 +1001,11 @@
         const act = target.closest('[data-act]');
         if (!act || act.disabled) return;
         const action = act.getAttribute('data-act');
+        if (action === 'pv-prev' || action === 'pv-next') {
+          pvPage += action === 'pv-next' ? 1 : -1;
+          renderPreview();
+          return;
+        }
         if (action === 'more') {
           moreOpen = !moreOpen;
           render();
