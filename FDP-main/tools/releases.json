@@ -2,7 +2,7 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
-      "version": "2026.12.15",
+      "version": "2026.12.15-2",
       "date": "2026-12-15",
       "title": "Snel printen, downloads printen en schone kiosk (test op Amsterdam Copy 1)",
       "pc": true,
@@ -12,7 +12,7 @@
         "Bestand wordt alvast opgehaald zodra de klant het aantikt",
         "Voorbeeld toont één pagina tegelijk (bladeren met pijltjes); Printen staat meteen aan en print altijd het hele bestand met de gekozen instellingen",
         "Aantal zelf typen: tik op het getal (groene stippelrand met potloodje), dan cijfertoetsen tot 99",
-        "Downloads printen: buiten de kiosk een balk bovenin (Terug naar de kiosk, open vensters, Mijn downloads)",
+        "Downloads printen: buiten de kiosk een smal knoppenblok rechts (Kiosk, Vensters, Downloads), dekt de website zo min mogelijk af",
         "Na een download uit mail, chat of website een pop-up 'Print je bestand hier' die direct 'Controleer je print' opent",
         "Schone kiosk: na de sessie wist de server de bestanden meteen en start Chrome met een volledig leeg profiel (geen geschiedenis, cache of inlogs)",
         "Chrome bewaart nooit wachtwoorden of adressen; pop-ups van de kiosk altijd toegestaan",

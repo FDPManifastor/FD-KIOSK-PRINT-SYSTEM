@@ -4,8 +4,9 @@
 # dan komt onderin een grote knop "Terug naar de kiosk".
 #
 # Met downloadPrint (stations.json, de server zegt het via /station/status):
-# - bovenin een balk: "Terug naar de kiosk", de open vensters (1 tik om te wisselen)
-#   en "Mijn downloads" met een lijst van alles wat de klant deze sessie downloadde;
+# - rechts op het scherm, halverwege, een smal knoppenblok (zodat de website zelf
+#   zichtbaar en aantikbaar blijft): "Kiosk" (terug), "Vensters" (wisselen tussen open
+#   vensters) en "Downloads" (alles wat de klant deze sessie downloadde);
 # - na een download (komt in C:\kiosk\print\_Inbox) een duidelijke pop-up
 #   "Print je bestand hier". Printen stuurt het bestand naar de kiosk-server
 #   (/kiosk-agent/upload, met de printersleutel); de kiosk komt naar voren en opent
@@ -286,21 +287,21 @@ $button.Add_Click({
   $form.Hide()
 })
 
-# ---------------------------------------------------------------- 2. kioskbalk (bovenin)
-$bar = New-Overlay 1280 76 $dark
-$barBack = New-Button ($arrow + '  ' + $Label) $green ([System.Drawing.Color]::White) 15
-$barBack.Size = New-Object System.Drawing.Size(300, 56)
-$barBack.Location = New-Object System.Drawing.Point(14, 10)
-$barBack.Region = [System.Drawing.Region]::FromHrgn([FdpWin]::CreateRoundRectRgn(0, 0, 301, 57, 56, 56))
+# ---------------------------------------------------------------- 2. knoppenblok (rechts, halverwege)
+# Smal blok aan de rechterrand, zodat het zo min mogelijk van de website afdekt.
+$bar = New-Overlay 112 300 $dark
+$bar.Region = [System.Drawing.Region]::FromHrgn([FdpWin]::CreateRoundRectRgn(0, 0, 141, 301, 28, 28))
+$barBack = New-Button ($arrow + [Environment]::NewLine + 'Kiosk') $green ([System.Drawing.Color]::White) 13
+$barBack.Size = New-Object System.Drawing.Size(96, 88)
+$barBack.Location = New-Object System.Drawing.Point(8, 8)
 $bar.Controls.Add($barBack)
-$barWindows = New-Object System.Windows.Forms.FlowLayoutPanel
-$barWindows.Location = New-Object System.Drawing.Point(334, 10)
-$barWindows.Size = New-Object System.Drawing.Size(600, 56)
-$barWindows.WrapContents = $false
-$barWindows.BackColor = $dark
+$barWindows = New-Button 'Vensters' (Rgb 63 63 70) ([System.Drawing.Color]::White) 11
+$barWindows.Size = New-Object System.Drawing.Size(96, 88)
+$barWindows.Location = New-Object System.Drawing.Point(8, 104)
 $bar.Controls.Add($barWindows)
-$barDownloads = New-Button 'Mijn downloads' ([System.Drawing.Color]::White) $dark 15
-$barDownloads.Size = New-Object System.Drawing.Size(290, 56)
+$barDownloads = New-Button 'Downloads' ([System.Drawing.Color]::White) $dark 11
+$barDownloads.Size = New-Object System.Drawing.Size(96, 88)
+$barDownloads.Location = New-Object System.Drawing.Point(8, 200)
 $bar.Controls.Add($barDownloads)
 
 $barBack.Add_Click({ Hide-Panel; Go-Kiosk; $bar.Hide() })
@@ -308,7 +309,77 @@ $barBack.Add_Click({ Hide-Panel; Go-Kiosk; $bar.Hide() })
 # ---------------------------------------------------------------- 3. lijst "Mijn downloads"
 $panel = New-Overlay 580 200 ([System.Drawing.Color]::White)
 
-function Hide-Panel { if ($panel.Visible) { $panel.Hide() } }
+$script:panelMode = ''
+function Hide-Panel { if ($panel.Visible) { $panel.Hide() }; $script:panelMode = '' }
+
+function Show-Panel {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $x = $bar.Left - $panel.Width - 12
+  $y = [math]::Max($screen.Top + 12, [math]::Min($bar.Top, $screen.Bottom - $panel.Height - 12))
+  $panel.Location = New-Object System.Drawing.Point($x, $y)
+  if (-not $panel.Visible) { $panel.Show() }
+  $panel.TopMost = $true
+}
+
+# Open vensters (Chrome/Edge, niet de kiosk zelf), hooguit 6.
+function Get-OpenWindows {
+  $list = @()
+  foreach ($h in [FdpWin]::VisibleWindows()) {
+    if ($h -eq $bar.Handle -or $h -eq $panel.Handle -or $h -eq $popup.Handle -or $h -eq $dim.Handle -or $h -eq $form.Handle) { continue }
+    $title = [FdpWin]::Title($h)
+    if (-not $title -or $title -like "*$KioskTitle*") { continue }
+    if (-not (Test-Browser $h)) { continue }
+    $list += ,@($h, $title)
+    if ($list.Count -ge 6) { break }
+  }
+  return ,$list
+}
+
+function Build-Windows {
+  $panel.SuspendLayout()
+  $panel.Controls.Clear()
+  $y = 18
+  $title = New-Object System.Windows.Forms.Label
+  $title.Text = 'Open vensters'
+  $title.Font = New-Font 20 $true
+  $title.AutoSize = $true
+  $title.Location = New-Object System.Drawing.Point(20, $y)
+  $panel.Controls.Add($title)
+  $y += 56
+  $kiosk = New-Button ($arrow + '  ' + $Label) $green ([System.Drawing.Color]::White) 14
+  $kiosk.Size = New-Object System.Drawing.Size(540, 64)
+  $kiosk.Location = New-Object System.Drawing.Point(20, $y)
+  $kiosk.Add_Click({ Hide-Panel; Go-Kiosk; $bar.Hide() })
+  $panel.Controls.Add($kiosk)
+  $y += 76
+  $active = [FdpWin]::GetForegroundWindow()
+  $windows = Get-OpenWindows
+  foreach ($entry in $windows) {
+    $text = $entry[1] -replace ' - Google Chrome$', ''
+    if ($text.Length -gt 40) { $text = $text.Substring(0, 39) + '...' }
+    $isActive = ($entry[0] -eq $active)
+    $w = New-Button $text $(if ($isActive) { Rgb 228 228 231 } else { [System.Drawing.Color]::White }) $dark 14
+    $w.FlatAppearance.BorderSize = 2
+    $w.FlatAppearance.BorderColor = Rgb 212 212 216
+    $w.TextAlign = 'MiddleLeft'
+    $w.Padding = New-Object System.Windows.Forms.Padding(16, 0, 0, 0)
+    $w.Size = New-Object System.Drawing.Size(540, 64)
+    $w.Location = New-Object System.Drawing.Point(20, $y)
+    $w.Tag = [int64]$entry[0]
+    $w.Add_Click({ Hide-Panel; [FdpWin]::Front([IntPtr][int64]$this.Tag) })
+    $panel.Controls.Add($w)
+    $y += 74
+  }
+  $panel.Height = $y + 14
+  $panel.ResumeLayout()
+}
+
+$barWindows.Add_Click({
+  if ($script:panelMode -eq 'windows') { Hide-Panel; return }
+  Build-Windows
+  $script:panelMode = 'windows'
+  Show-Panel
+})
 
 function Get-Downloads {
   return @($script:known.GetEnumerator() | Sort-Object { $_.Value.added } -Descending | Select-Object -First 8)
@@ -393,12 +464,10 @@ function Build-Panel {
 }
 
 $barDownloads.Add_Click({
-  if ($panel.Visible) { $panel.Hide(); return }
+  if ($script:panelMode -eq 'downloads') { Hide-Panel; return }
   Build-Panel
-  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $panel.Location = New-Object System.Drawing.Point(($screen.Right - $panel.Width - 14), ($screen.Top + $bar.Height + 10))
-  $panel.Show()
-  $panel.TopMost = $true
+  $script:panelMode = 'downloads'
+  Show-Panel
 })
 
 # ---------------------------------------------------------------- 4. pop-up na een download
@@ -501,7 +570,7 @@ function Finish-Send {
       $popPrint.Enabled = $true; $popPrint.Text = 'Opnieuw'
       $popStatus.Text = 'Versturen lukte niet. Probeer opnieuw of vraag het personeel.'
     }
-    if ($panel.Visible) { Build-Panel }
+    if ($script:panelMode -eq 'downloads') { Build-Panel; Show-Panel }
     return
   }
   if ($info) { $info.state = 'sent' }
@@ -517,7 +586,8 @@ function Test-FileReady([string]$path) {
   try { $s = [System.IO.File]::Open($path, 'Open', 'Read', 'None'); $s.Close(); return $true } catch { return $false }
 }
 
-function Scan-Downloads([bool]$outside) {
+$script:scanError = ''
+function Scan-Downloads([bool]$allowPopup) {
   if (-not (Test-Path -LiteralPath $inbox)) { return }
   $seen = @{}
   foreach ($file in @(Get-ChildItem -LiteralPath $inbox -File -ErrorAction SilentlyContinue)) {
@@ -529,7 +599,7 @@ function Scan-Downloads([bool]$outside) {
     $state = if ($printable -contains $ext) { 'new' } else { 'nope' }
     $script:known[$file.FullName] = @{ name = $file.Name; ext = $ext; added = Get-Date; state = $state }
     Write-Log "Download gezien ($ext)"
-    if ($state -eq 'new' -and $outside -and -not $popup.Visible -and -not $script:sending) { Show-Popup $file.FullName }
+    if ($state -eq 'new' -and $allowPopup -and -not $popup.Visible -and -not $script:sending) { Show-Popup $file.FullName }
   }
   # Gewist (einde sessie): ook uit de lijst.
   foreach ($key in @($script:known.Keys)) {
@@ -537,49 +607,12 @@ function Scan-Downloads([bool]$outside) {
   }
   if ($script:popupPath -and -not $script:known.ContainsKey($script:popupPath)) { Hide-Popup }
   $count = $script:known.Count
-  $barDownloads.Text = if ($count -gt 0) { "Mijn downloads ($count)" } else { 'Mijn downloads' }
-}
-
-# ---------------------------------------------------------------- open vensters in de balk
-function Update-Windows([IntPtr]$active) {
-  $list = @()
-  foreach ($h in [FdpWin]::VisibleWindows()) {
-    if ($h -eq $bar.Handle -or $h -eq $panel.Handle -or $h -eq $popup.Handle -or $h -eq $dim.Handle -or $h -eq $form.Handle) { continue }
-    $title = [FdpWin]::Title($h)
-    if (-not $title -or $title -like "*$KioskTitle*") { continue }
-    if (-not (Test-Browser $h)) { continue }
-    $list += ,@($h, $title)
-    if ($list.Count -ge 4) { break }
-  }
-  $signature = ($list | ForEach-Object { [string]$_[0] + '|' + $_[1] }) -join ';'
-  $signature += '#' + [string]$active
-  if ($signature -eq $script:lastWindows) { return }
-  $script:lastWindows = $signature
-  $barWindows.SuspendLayout()
-  $barWindows.Controls.Clear()
-  foreach ($entry in $list) {
-    $text = $entry[1] -replace ' - Google Chrome$', ''
-    if ($text.Length -gt 22) { $text = $text.Substring(0, 21) + '...' }
-    $isActive = ($entry[0] -eq $active)
-    $back = if ($isActive) { Rgb 63 63 70 } else { $dark }
-    $w = New-Button $text $back ([System.Drawing.Color]::White) 12
-    $w.FlatAppearance.BorderSize = 2
-    $w.FlatAppearance.BorderColor = if ($isActive) { [System.Drawing.Color]::White } else { Rgb 82 82 91 }
-    $w.Size = New-Object System.Drawing.Size(140, 52)
-    $w.Margin = New-Object System.Windows.Forms.Padding(0, 2, 8, 0)
-    $w.Tag = [int64]$entry[0]
-    $w.Add_Click({ Hide-Panel; [FdpWin]::Front([IntPtr][int64]$this.Tag) })
-    $barWindows.Controls.Add($w)
-  }
-  $barWindows.ResumeLayout()
+  $barDownloads.Text = if ($count -gt 0) { 'Downloads' + [Environment]::NewLine + "($count)" } else { 'Downloads' }
 }
 
 function Place-Bar {
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $bar.Location = New-Object System.Drawing.Point($screen.Left, $screen.Top)
-  $bar.Width = $screen.Width
-  $barDownloads.Location = New-Object System.Drawing.Point(($screen.Width - $barDownloads.Width - 14), 10)
-  $barWindows.Width = [math]::Max(100, $screen.Width - $barWindows.Left - $barDownloads.Width - 40)
+  $bar.Location = New-Object System.Drawing.Point(($screen.Right - $bar.Width + 0), ($screen.Top + [int](($screen.Height - $bar.Height) / 2)))
 }
 
 function Place-Button([IntPtr]$hWnd) {
@@ -638,11 +671,16 @@ $timer.Add_Tick({
     }
 
     if ($form.Visible) { $form.Hide() }
-    if (($script:tick % 2) -eq 0) { Scan-Downloads $outside }
+    # Pop-up bij elke nieuwe download, behalve als de kiosk zelf vooraan staat
+    # (dan komt het bestand uit de kiosk en staat het er al).
+    if (($script:tick % 2) -eq 0) {
+      try { Scan-Downloads (-not $isKiosk) } catch {
+        if ($script:scanError -ne $_.Exception.Message) { $script:scanError = $_.Exception.Message; Write-Log ('Downloads zoeken: ' + $script:scanError) }
+      }
+    }
     if ($outside) {
       $script:target = $hWnd
       Place-Bar
-      if (($script:tick % 3) -eq 0 -or -not $bar.Visible) { Update-Windows $hWnd }
       if (-not $bar.Visible) { $bar.Show() }
       $bar.TopMost = $true
     } else {
@@ -656,6 +694,6 @@ $timer.Add_Tick({
   }
 })
 
-Write-Log "Terugknop gestart (kiosktitel: $KioskTitle, station: $station)"
+Write-Log "Terugknop gestart (kiosktitel: $KioskTitle, station: $station, downloads: $inbox, printersleutel: $(if ($printerKey) { 'ja' } else { 'nee' }))"
 $timer.Start()
 [System.Windows.Forms.Application]::Run((New-Object System.Windows.Forms.ApplicationContext))
