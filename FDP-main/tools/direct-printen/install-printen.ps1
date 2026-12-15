@@ -218,17 +218,18 @@ try {
 
     # ------------------------------------------------------------------ Chrome
     Write-Step 'Chrome'
+    # Let op: New-Item -Force op een bestaande registersleutel wist alle waarden erin.
     $policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
-    New-Item -Path $policy -Force | Out-Null
+    if (-not (Test-Path $policy)) { New-Item -Path $policy -Force | Out-Null }
     Set-ItemProperty -Path $policy -Name 'DownloadDirectory' -Value "$root\_Inbox"
     Set-ItemProperty -Path $policy -Name 'PromptForDownload' -Value 0 -Type DWord
     $allow = "$policy\AutomaticDownloadsAllowedForUrls"
-    New-Item -Path $allow -Force | Out-Null
+    if (-not (Test-Path $allow)) { New-Item -Path $allow -Force | Out-Null }
     Set-ItemProperty -Path $allow -Name '1' -Value $server
     # Schone kiosk: pop-ups van de kiosk toestaan (ook na een nieuw, leeg Chrome-profiel),
     # nooit wachtwoorden of adressen bewaren, geen inlog- en welkomstschermen.
     $popups = "$policy\PopupsAllowedForUrls"
-    New-Item -Path $popups -Force | Out-Null
+    if (-not (Test-Path $popups)) { New-Item -Path $popups -Force | Out-Null }
     Set-ItemProperty -Path $popups -Name '1' -Value $server
     foreach ($name in @('PasswordManagerEnabled', 'AutofillAddressEnabled', 'AutofillCreditCardEnabled', 'BrowserSignin', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled', 'DefaultBrowserSettingEnabled')) {
         Set-ItemProperty -Path $policy -Name $name -Value 0 -Type DWord

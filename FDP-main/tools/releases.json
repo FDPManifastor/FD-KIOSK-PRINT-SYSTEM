@@ -2,7 +2,7 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
-      "version": "2026.12.15-3",
+      "version": "2026.12.15-4",
       "date": "2026-12-15",
       "title": "Snel printen, downloads printen en schone kiosk (test op Amsterdam Copy 1)",
       "pc": true,
@@ -18,7 +18,8 @@
         "Chrome bewaart nooit wachtwoorden of adressen; pop-ups van de kiosk altijd toegestaan",
         "Printlog met tijden per print (klik naar map, wachten, printen)",
         "Voorbereid: PDF rechtstreeks naar de printer (staat nog uit)",
-        "Bijwerken stopt eerst de kiosk (logo-bestand was in gebruik)"
+        "Bijwerken stopt eerst de kiosk (logo-bestand was in gebruik)",
+        "Herstelt de Chrome-downloadmap (de vorige update wiste die per ongeluk, waardoor downloads niet in de printmap kwamen)"
       ]
     },
     {

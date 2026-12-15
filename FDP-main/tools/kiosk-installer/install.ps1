@@ -222,14 +222,15 @@ if (Test-Path "$map\terugknop.ps1") {
 }
 
 # 6. Chrome niet op de achtergrond laten doordraaien na sluiten
+# Let op: New-Item -Force op een bestaande registersleutel wist alle waarden erin.
 $p = "HKLM:\SOFTWARE\Policies\Google\Chrome"
-New-Item -Path $p -Force | Out-Null
+if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
 New-ItemProperty -Path $p -Name "BackgroundModeEnabled" -Value 0 -PropertyType DWord -Force | Out-Null
 Write-Host "[OK] Chrome achtergrondmodus uitgeschakeld" -ForegroundColor Green
 
 # 7. Vegen vanaf de schermrand uitschakelen (touchscreen)
 $p = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\EdgeUI"
-New-Item -Path $p -Force | Out-Null
+if (-not (Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
 New-ItemProperty -Path $p -Name "AllowEdgeSwipe" -Value 0 -PropertyType DWord -Force | Out-Null
 Write-Host "[OK] Vegen vanaf schermrand uitgeschakeld (na herstart)" -ForegroundColor Green
 

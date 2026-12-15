@@ -694,6 +694,8 @@ $timer.Add_Tick({
   }
 })
 
-Write-Log "Terugknop gestart (kiosktitel: $KioskTitle, station: $station, downloads: $inbox, printersleutel: $(if ($printerKey) { 'ja' } else { 'nee' }))"
+$policyDir = ''
+try { $policyDir = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome' -ErrorAction Stop).DownloadDirectory } catch { }
+Write-Log "Terugknop gestart (kiosktitel: $KioskTitle, station: $station, downloads: $inbox, printersleutel: $(if ($printerKey) { 'ja' } else { 'nee' }), Chrome-downloadmap: $(if ($policyDir) { $policyDir } else { 'NIET INGESTELD' }))"
 $timer.Start()
 [System.Windows.Forms.Application]::Run((New-Object System.Windows.Forms.ApplicationContext))

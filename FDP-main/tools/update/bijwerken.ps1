@@ -110,11 +110,25 @@ try {
     $stationUrl = (Get-Content 'C:\kiosk\station.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
     $serverMatch = [regex]::Match([string]$stationUrl, '^(https?://[^/]+)')
     if ($serverMatch.Success) {
+        # Let op: New-Item -Force op een bestaande registersleutel wist alle waarden erin
+        # (zo verdween de downloadmap). Daarom alleen aanmaken als hij er nog niet is.
         $policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
-        New-Item -Path $policy -Force | Out-Null
+        if (-not (Test-Path $policy)) { New-Item -Path $policy -Force | Out-Null }
         $popups = "$policy\PopupsAllowedForUrls"
-        New-Item -Path $popups -Force | Out-Null
+        if (-not (Test-Path $popups)) { New-Item -Path $popups -Force | Out-Null }
         Set-ItemProperty -Path $popups -Name '1' -Value $serverMatch.Groups[1].Value
+        # Direct printen: downloads altijd naar de printmap, zonder vragen (ook herstellen).
+        if (Test-Path 'C:\kiosk\print-config.json') {
+            $printRoot = 'C:\kiosk\print'
+            try { $cfgRoot = (Get-Content -Raw 'C:\kiosk\print-config.json' | ConvertFrom-Json).root; if ($cfgRoot) { $printRoot = [string]$cfgRoot } } catch { }
+            Set-ItemProperty -Path $policy -Name 'DownloadDirectory' -Value (Join-Path $printRoot '_Inbox')
+            Set-ItemProperty -Path $policy -Name 'PromptForDownload' -Value 0 -Type DWord
+            $allow = "$policy\AutomaticDownloadsAllowedForUrls"
+            if (-not (Test-Path $allow)) { New-Item -Path $allow -Force | Out-Null }
+            Set-ItemProperty -Path $allow -Name '1' -Value $serverMatch.Groups[1].Value
+            $done.Add('downloadmap ' + (Join-Path $printRoot '_Inbox'))
+        }
+        Set-ItemProperty -Path $policy -Name 'BackgroundModeEnabled' -Value 0 -Type DWord
         foreach ($name in @('PasswordManagerEnabled', 'AutofillAddressEnabled', 'AutofillCreditCardEnabled', 'BrowserSignin', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled', 'DefaultBrowserSettingEnabled')) {
             Set-ItemProperty -Path $policy -Name $name -Value 0 -Type DWord
         }
