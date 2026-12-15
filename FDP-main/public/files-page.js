@@ -2527,6 +2527,28 @@
   // Lijst direct verversen (bijv. na het opslaan van een bewerkt Word-bestand).
   window.FDPReloadFiles = function () { lastFileKeys = null; return loadFiles(false); };
 
+  // Downloads printen: een bestand uit mail/chat/website dat de balk op de pc heeft gestuurd.
+  // Eerst de lijst verversen, dan direct "Controleer je print" openen.
+  const openedFileIds = new Set();
+  window.addEventListener('fdp-open-file', async function (event) {
+    const info = event.detail || {};
+    if (!info.id || !info.name || openedFileIds.has(info.id)) return;
+    openedFileIds.add(info.id);
+    try {
+      await fetch('/station/opened/' + encodeURIComponent(folderName), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: info.id })
+      });
+    } catch (error) { /* de server vergeet het na 3 minuten vanzelf */ }
+    try {
+      lastFileKeys = null;
+      await loadFiles(false);
+      if (document.getElementById('fdp-hot')) return; // klant is al met een print bezig
+      await printPreview(encodeURIComponent(info.name));
+    } catch (error) {
+      console.error('Download openen mislukt:', error);
+    }
+  });
+
   if (previewPrintButton) {
     previewPrintButton.addEventListener('click', function () {
       if (!currentPreviewEncodedFileName) return;

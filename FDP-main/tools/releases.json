@@ -4,12 +4,14 @@
     {
       "version": "2026.12.15",
       "date": "2026-12-15",
-      "title": "Snel printen (test op Amsterdam Copy 1)",
+      "title": "Snel printen en downloads printen (test op Amsterdam Copy 1)",
       "pc": true,
       "items": [
         "Snel printen: het origineel gaat naar de printer, aantal/pagina's/passend worden bij het printen ingesteld (geen 5x zo grote PDF meer)",
         "Geen upload meer naar de server bij het printscherm; 2 of 4 per vel maakt de kiosk zelf",
         "Bestand wordt alvast opgehaald zodra de klant het aantikt",
+        "Downloads printen: buiten de kiosk een balk bovenin (Terug naar de kiosk, open vensters, Mijn downloads)",
+        "Na een download uit mail, chat of website een pop-up 'Print je bestand hier' die direct 'Controleer je print' opent",
         "Printlog met tijden per print (klik naar map, wachten, printen)",
         "Voorbereid: PDF rechtstreeks naar de printer (staat nog uit)"
       ]

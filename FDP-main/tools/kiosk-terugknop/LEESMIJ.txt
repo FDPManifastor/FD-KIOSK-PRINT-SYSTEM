@@ -34,3 +34,11 @@ Goed om te weten
 Verwijderen
 -----------
 Dubbelklik op Verwijderen-terugknop.bat.
+
+Kioskbalk en downloads printen (stations met downloadPrint in stations.json)
+-------------------------------------------------------------------------
+Op deze stations is de knop een balk bovenin: "Terug naar de kiosk", de open
+vensters en "Mijn downloads". Downloadt de klant iets (mail, chat, website), dan
+komt er een pop-up "Print je bestand hier". Printen stuurt het bestand met de
+printersleutel (C:\kiosk\print-config.json) naar de kiosk; die opent meteen
+"Controleer je print". Zonder downloadPrint werkt alles zoals hierboven.

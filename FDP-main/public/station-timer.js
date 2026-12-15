@@ -342,6 +342,10 @@
       if (changed) {
         window.dispatchEvent(new CustomEvent('fdp-station-status', { detail: { status: data.status } }));
       }
+      // Downloads printen: de balk op de pc heeft een bestand gestuurd; de kioskpagina opent het.
+      if (data.openFile && data.openFile.id) {
+        window.dispatchEvent(new CustomEvent('fdp-open-file', { detail: data.openFile }));
+      }
     } catch (error) {
       // Netwerkfout: laat de laatst bekende stand staan.
     }
@@ -362,5 +366,8 @@
 
   poll();
   setInterval(poll, pollMs);
+  // Komt de kiosk weer naar voren (bijv. na 'Printen' in de balk), dan meteen kijken.
+  window.addEventListener('focus', poll);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
   setInterval(render, 1000);
 })();

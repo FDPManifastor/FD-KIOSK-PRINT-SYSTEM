@@ -1500,6 +1500,65 @@ function cleanCounters(raw) {
   return counters;
 }
 
+// ---------------------------------------------------------------------------
+// Downloads printen (stations met "downloadPrint"): de balk op de kiosk-pc (terugknop.ps1)
+// ziet een download uit mail, chat of een website en stuurt hem bij "Printen" hierheen.
+// Het bestand komt bij de bestanden van de klant en de kioskpagina opent direct
+// "Controleer je print" (openFile in /station/status, bevestigd met /station/opened).
+// POST /kiosk-agent/upload/:folder   headers: x-printer-key, x-file-name (URL-gecodeerd)
+// ---------------------------------------------------------------------------
+const pendingOpenFiles = new Map(); // folder -> { id, name, at }
+
+function downloadPrintFor(folder) {
+  const settings = stationSetting(folder);
+  return !!(settings && settings.downloadPrint);
+}
+
+function pendingOpenFor(folder) {
+  const pending = pendingOpenFiles.get(folder);
+  if (!pending) return null;
+  if (Date.now() - pending.at > 3 * 60 * 1000) { pendingOpenFiles.delete(folder); return null; }
+  return { id: pending.id, name: pending.name };
+}
+
+app.post('/kiosk-agent/upload/:folder', express.raw({ type: () => true, limit: '150mb' }), (req, res) => {
+  const { folder } = req.params;
+  const key = String(req.get('x-printer-key') || '');
+  if (!key || !sameSecret(key, accessKeys.printer)) return res.status(401).json({ error: 'Onjuiste printersleutel.' });
+  if (!isValidFolder(folder) || !downloadPrintFor(folder)) return res.status(404).json({ error: 'Niet beschikbaar op deze computer.' });
+  const session = stationSessions.get(folder);
+  if (timerFolders.includes(folder) && (!session || session.stoppedAt)) {
+    return res.status(423).json({ error: 'Deze computer is nog niet geactiveerd.' });
+  }
+  let wanted = '';
+  try { wanted = decodeURIComponent(String(req.get('x-file-name') || '')); } catch (error) { wanted = ''; }
+  wanted = sanitizeUploadedFilename(wanted);
+  if (!supportedUploadExtensions.has(getUploadExtension(wanted))) {
+    return res.status(415).json({ error: 'Dit soort bestand kan niet geprint worden.' });
+  }
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Leeg bestand.' });
+  try {
+    const uploadPath = path.join('uploads', folder);
+    fs.mkdirSync(uploadPath, { recursive: true });
+    const name = resolveUniqueFilename(uploadPath, wanted);
+    fs.writeFileSync(path.join(uploadPath, name), req.body);
+    const owner = activeSessionOwners.get(folder);
+    if (owner) fileOwners.set(buildFileKey(folder, name), owner);
+    const id = crypto.randomBytes(6).toString('hex');
+    pendingOpenFiles.set(folder, { id, name, at: Date.now() });
+    return res.json({ ok: true, file: name, id });
+  } catch (error) {
+    return res.status(500).json({ error: 'Opslaan mislukt.' });
+  }
+});
+
+app.post('/station/opened/:folder', express.json({ limit: '4kb' }), (req, res) => {
+  const { folder } = req.params;
+  const pending = pendingOpenFiles.get(folder);
+  if (pending && req.body && req.body.id === pending.id) pendingOpenFiles.delete(folder);
+  return res.json({ ok: true });
+});
+
 app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) => {
   const key = String(req.get('x-printer-key') || '');
   if (!key || !sameSecret(key, accessKeys.printer)) return res.status(401).json({ error: 'Onjuiste printersleutel.' });
@@ -1546,7 +1605,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), fastPrint: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).fastPrint), directPdf: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).directPdf), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), fastPrint: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).fastPrint), directPdf: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).directPdf), downloadPrint: downloadPrintFor(folder), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
@@ -1560,6 +1619,7 @@ function describeStation(folder) {
   return {
     ...base,
     status,
+    openFile: status === 'active' || status === 'paused' ? pendingOpenFor(folder) : null,
     startedAt: session.startedAt,
     stoppedAt: session.stoppedAt || null,
     pausedAt: session.pausedAt || null,
