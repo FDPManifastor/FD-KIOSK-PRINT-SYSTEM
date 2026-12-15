@@ -15,10 +15,22 @@ try {
         throw 'Deze pc heeft nog geen kiosk. Gebruik eerst FD-Kiosk-installatie (Installeren.bat).'
     }
 
-    # Kiosk-bewaker en stoppen-script
+    # Eerst de kiosk-bewaker stoppen: anders kan een bestand in gebruik zijn.
+    if (Get-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue) {
+        try { Stop-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue } catch { }
+    }
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*\kiosk.ps1*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+
+    # Kiosk-bewaker, stoppen-script en logo (het logo is niet onmisbaar: lukt het niet, dan gaat de rest door)
     foreach ($name in @('kiosk.ps1', 'stoppen.ps1', 'fd-logo.png')) {
         $src = Join-Path $here $name
-        if (Test-Path $src) { Copy-Item -Force $src "C:\kiosk\$name"; $done.Add($name) }
+        if (Test-Path $src) {
+            try { Copy-Item -Force $src "C:\kiosk\$name" -ErrorAction Stop; $done.Add($name) }
+            catch { if ($name -ne 'fd-logo.png') { throw } }
+        }
     }
 
     # Terugknop ("Terug naar de kiosk") plaatsen en als taak laten starten.

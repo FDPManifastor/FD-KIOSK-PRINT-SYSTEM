@@ -117,7 +117,9 @@ function Show-Splash {
             $path.CloseFigure()
             $box.Region = New-Object System.Drawing.Region($path)
             $pic = New-Object System.Windows.Forms.PictureBox
-            $pic.Image = [System.Drawing.Image]::FromFile($logoFile)
+            # Via het geheugen laden: Image.FromFile houdt het bestand op slot (dan kan Bijwerken het niet vervangen).
+            $bytes = [System.IO.File]::ReadAllBytes($logoFile)
+            $pic.Image = [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(,$bytes)))
             $pic.SizeMode = 'Zoom'
             $pic.BackColor = $white
             $pic.Location = New-Object System.Drawing.Point(28, 22)
