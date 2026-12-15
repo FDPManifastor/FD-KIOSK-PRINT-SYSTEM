@@ -67,24 +67,62 @@ function Clear-Profile([string]$why) {
 
 # Bedankscherm over alles heen, tot de nieuwe Chrome er staat.
 $script:splash = $null
+# Bedankscherm in de huisstijl (FD Huisstijlgids): diepzwart #121212, wit, FD Rood #ED1C24
+# alleen als accent (rood label met lijntje, accentlijn onderin).
 function Show-Splash {
     try {
         Add-Type -AssemblyName System.Windows.Forms
         Add-Type -AssemblyName System.Drawing
+        $black = [System.Drawing.Color]::FromArgb(18, 18, 18)
+        $red = [System.Drawing.Color]::FromArgb(237, 28, 36)
+        $white = [System.Drawing.Color]::White
+        $soft = [System.Drawing.Color]::FromArgb(190, 190, 190)
+        $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $f = New-Object System.Windows.Forms.Form
         $f.FormBorderStyle = 'None'
         $f.TopMost = $true
         $f.ShowInTaskbar = $false
         $f.StartPosition = 'Manual'
-        $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $f.BackColor = [System.Drawing.Color]::White
-        $l = New-Object System.Windows.Forms.Label
-        $l.Dock = 'Fill'
-        $l.TextAlign = 'MiddleCenter'
-        $l.Font = New-Object System.Drawing.Font('Segoe UI', 30, [System.Drawing.FontStyle]::Bold)
-        $l.ForeColor = [System.Drawing.Color]::FromArgb(24, 24, 27)
-        $l.Text = "Bedankt voor het gebruiken van onze service!" + [Environment]::NewLine + [Environment]::NewLine + "Thank you for using our service" + [Environment]::NewLine + [Environment]::NewLine + "FD Printing Center"
-        $f.Controls.Add($l)
+        $f.Bounds = $screen
+        $f.BackColor = $black
+        $left = [int]($screen.Width * 0.12)
+        $width = $screen.Width - 2 * $left
+        $top = [int]($screen.Height * 0.28)
+        function Add-Text([string]$text, [float]$size, [bool]$bold, $color, [int]$y, [int]$h) {
+            $l = New-Object System.Windows.Forms.Label
+            $l.Text = $text
+            $style = if ($bold) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }
+            $l.Font = New-Object System.Drawing.Font('Segoe UI', $size, $style)
+            $l.ForeColor = $color
+            $l.BackColor = $black
+            $l.Location = New-Object System.Drawing.Point($left, $y)
+            $l.Size = New-Object System.Drawing.Size($width, $h)
+            $f.Controls.Add($l)
+        }
+        # Rood label met lijntje
+        $line = New-Object System.Windows.Forms.Panel
+        $line.BackColor = $red
+        $line.Location = New-Object System.Drawing.Point($left, ($top + 14))
+        $line.Size = New-Object System.Drawing.Size(70, 4)
+        $f.Controls.Add($line)
+        $label = New-Object System.Windows.Forms.Label
+        $label.Text = 'F D   P R I N T I N G   C E N T E R'
+        $label.Font = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+        $label.ForeColor = $red
+        $label.BackColor = $black
+        $label.Location = New-Object System.Drawing.Point(($left + 90), $top)
+        $label.Size = New-Object System.Drawing.Size(($width - 90), 34)
+        $f.Controls.Add($label)
+        Add-Text 'Bedankt voor je bezoek!' 54 $false $white ($top + 60) 110
+        Add-Text 'Je kunt afrekenen bij de balie.' 28 $false $white ($top + 180) 60
+        Add-Text 'Thank you for your visit. Please pay at the counter.' 16 $false $soft ($top + 250) 40
+        # Accentlijn en slogan onderin
+        $bottom = New-Object System.Windows.Forms.Panel
+        $bottom.BackColor = $red
+        $bottom.Location = New-Object System.Drawing.Point(0, ($screen.Height - 6))
+        $bottom.Size = New-Object System.Drawing.Size($screen.Width, 6)
+        $f.Controls.Add($bottom)
+        Add-Text 'Vandaag besteld, vandaag klaar.' 16 $true $soft ($screen.Height - 80) 40
         $f.Show()
         [System.Windows.Forms.Application]::DoEvents()
         $script:splash = $f
