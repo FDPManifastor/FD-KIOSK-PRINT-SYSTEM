@@ -2,6 +2,13 @@
 # Chrome start schermvullend in kioskmodus (--kiosk): geen adresbalk, tabbladen of
 # downloadmelding. Terug vanuit Gmail e.d. gaat met de terugknop (kiosk-terugknop).
 # Gewoon venster met tabbladen nodig? Vervang hieronder --kiosk door --start-maximized.
+#
+# Schone kiosk (stations met freshChrome in stations.json): eindigt de sessie van de
+# klant ('Ik ben klaar' of door het personeel), dan sluit dit script Chrome, wist het
+# hele Chrome-profiel (geschiedenis, cache, cookies, inlogs, wachtwoorden) en start
+# Chrome meteen schoon opnieuw. Tijdens het wissen staat er een scherm
+# "Even geduld", zodat het niet op een storing lijkt. Bij het opstarten van de pc
+# begint Chrome ook schoon (als er geen sessie loopt).
 $map     = "C:\kiosk"
 $profiel = "$map\chrome-profiel"
 $log     = "$map\kiosk-log.txt"
@@ -20,6 +27,76 @@ if (-not $chrome) {
     exit
 }
 
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+
+# Statusadres van dit station (voor freshChrome).
+$statusUrl = ''
+$m = [regex]::Match($url, '^(https?://[^/]+)/files_([A-Za-z0-9_]+)\.html')
+if ($m.Success) { $statusUrl = $m.Groups[1].Value + '/station/status/' + $m.Groups[2].Value }
+
+function Get-StationStatus {
+    if (-not $statusUrl) { return $null }
+    try { return Invoke-RestMethod -Uri $statusUrl -TimeoutSec 4 -UseBasicParsing } catch { return $null }
+}
+
+function Stop-KioskChrome {
+    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
+        Where-Object { $_.CommandLine -like "*chrome-profiel*" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    for ($i = 0; $i -lt 20; $i++) {
+        $left = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like "*chrome-profiel*" }
+        if (-not $left) { break }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+# Het hele profiel weg: Chrome maakt bij de volgende start een nieuw, leeg profiel.
+# Instellingen van de kiosk zelf (printmap, pop-ups, downloads) staan in het
+# register (beleid) en blijven dus gewoon gelden.
+function Clear-Profile([string]$why) {
+    for ($i = 0; $i -lt 5; $i++) {
+        if (-not (Test-Path $profiel)) { break }
+        try { Remove-Item -LiteralPath $profiel -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 500 }
+    }
+    if (Test-Path $profiel) {
+        "$(Get-Date) Chrome-profiel kon niet helemaal gewist worden ($why)" | Out-File $log -Append
+    } else {
+        "$(Get-Date) Chrome-profiel gewist ($why)" | Out-File $log -Append
+    }
+}
+
+# Scherm "Even geduld" over alles heen, tot de nieuwe Chrome er staat.
+$script:splash = $null
+function Show-Splash {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        $f = New-Object System.Windows.Forms.Form
+        $f.FormBorderStyle = 'None'
+        $f.TopMost = $true
+        $f.ShowInTaskbar = $false
+        $f.StartPosition = 'Manual'
+        $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $f.BackColor = [System.Drawing.Color]::White
+        $l = New-Object System.Windows.Forms.Label
+        $l.Dock = 'Fill'
+        $l.TextAlign = 'MiddleCenter'
+        $l.Font = New-Object System.Drawing.Font('Segoe UI', 30, [System.Drawing.FontStyle]::Bold)
+        $l.ForeColor = [System.Drawing.Color]::FromArgb(24, 24, 27)
+        $l.Text = "FD Printing Center`n`nEven geduld, de kiosk wordt klaargezet" + [Environment]::NewLine + "voor de volgende klant..."
+        $f.Controls.Add($l)
+        $f.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+        $script:splash = $f
+    } catch { $script:splash = $null }
+}
+function Hide-Splash {
+    if ($script:splash) {
+        try { $script:splash.Close(); $script:splash.Dispose() } catch { }
+        $script:splash = $null
+    }
+}
+
 # Wachten tot internet en de kiosk-site bereikbaar zijn (max. ca. 2 minuten).
 # Dit maakt de site op Render ook alvast wakker.
 for ($i = 0; $i -lt 24; $i++) {
@@ -31,7 +108,18 @@ for ($i = 0; $i -lt 24; $i++) {
     }
 }
 
-$chromeOpties = "--kiosk `"$url`" --kiosk-printing --no-first-run --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
+$chromeOpties = "--kiosk `"$url`" --kiosk-printing --no-first-run --no-default-browser-check --overscroll-history-navigation=0 --disable-pinch --user-data-dir=`"$profiel`""
+
+# Opstarten: schoon beginnen als er geen klant bezig is.
+$status = Get-StationStatus
+$fresh = ($status -and [bool]$status.freshChrome)
+$wasActive = ($status -and ($status.status -eq 'active' -or $status.status -eq 'paused'))
+if ($fresh -and -not $wasActive) {
+    Stop-KioskChrome
+    Clear-Profile 'opstarten'
+}
+$lastCheck = Get-Date
+$splashUntil = $null
 
 while ($true) {
     $kiosk = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
@@ -45,5 +133,27 @@ while ($true) {
             "$(Get-Date) Fout: $_" | Out-File $log -Append
         }
     }
-    Start-Sleep -Seconds 3
+
+    # Even geduld-scherm weg zodra de nieuwe Chrome er een paar seconden staat.
+    if ($splashUntil -and (Get-Date) -ge $splashUntil) { Hide-Splash; $splashUntil = $null }
+    if ($script:splash) { [System.Windows.Forms.Application]::DoEvents() }
+
+    # Elke 5 s: is de sessie van de klant net afgelopen? Dan schoon opnieuw.
+    if (((Get-Date) - $lastCheck).TotalSeconds -ge 5) {
+        $lastCheck = Get-Date
+        $status = Get-StationStatus
+        if ($status) {
+            $active = ($status.status -eq 'active' -or $status.status -eq 'paused')
+            if ($wasActive -and -not $active -and [bool]$status.freshChrome) {
+                # Even wachten: de klant ziet nog het bedankscherm en het bedrag.
+                Start-Sleep -Seconds 8
+                Show-Splash
+                Stop-KioskChrome
+                Clear-Profile 'einde sessie'
+                $splashUntil = (Get-Date).AddSeconds(6)
+            }
+            $wasActive = $active
+        }
+    }
+    if ($script:splash) { Start-Sleep -Milliseconds 300 } else { Start-Sleep -Seconds 2 }
 }

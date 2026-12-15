@@ -1509,6 +1509,14 @@ function cleanCounters(raw) {
 // ---------------------------------------------------------------------------
 const pendingOpenFiles = new Map(); // folder -> { id, name, at }
 
+// freshChrome: bij het einde van de sessie wist de kiosk-pc het hele Chrome-profiel
+// (geschiedenis, cache, inlogs) en start Chrome schoon opnieuw (kiosk.ps1); de server
+// wist de bestanden van de klant al bij 'Ik ben klaar'.
+function freshChromeFor(folder) {
+  const settings = stationSetting(folder);
+  return !!(settings && settings.freshChrome);
+}
+
 function downloadPrintFor(folder) {
   const settings = stationSetting(folder);
   return !!(settings && settings.downloadPrint);
@@ -1605,7 +1613,7 @@ app.post('/printer-agent/report', express.json({ limit: '64kb' }), (req, res) =>
 function describeStation(folder) {
   const session = stationSessions.get(folder) || null;
   const now = Date.now();
-  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), fastPrint: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).fastPrint), directPdf: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).directPdf), downloadPrint: downloadPrintFor(folder), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
+  const base = { folder, label: stationLabel(folder), serverNow: now, pricing: pricingFor(folder), selfFinish: selfFinishFolders.includes(folder), freeSessionAllowed: freeSessionFolders.includes(folder), idleCheck: idleCheckFor(folder), finishAlert: !!(stationSetting(folder) && stationSetting(folder).finishAlert), printCounting: printCountingFor(folder), printer: printerStatus(folder), office: officeToolsFor(folder), labelTools: labelToolsFor(folder), printConfirm: !!(stationSetting(folder) && stationSetting(folder).printConfirm), safePreview: !!(stationSetting(folder) && stationSetting(folder).safePreview), linkGuard: !!(stationSetting(folder) && stationSetting(folder).linkGuard), printFit: printFitFor(folder), printCopies: printCopiesFor(folder), hotFolderPrint: hotFolderPrintFor(folder), fastPrint: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).fastPrint), directPdf: hotFolderPrintFor(folder) && !!(stationSetting(folder) && stationSetting(folder).directPdf), downloadPrint: downloadPrintFor(folder), freshChrome: freshChromeFor(folder), appVersion, autoUpdate: !!(stationSetting(folder) && stationSetting(folder).autoUpdate), lightspeed: lightspeed.infoFor(folder) };
 
   if (!session) return { ...base, status: 'idle' };
 
@@ -2018,6 +2026,11 @@ function stopStationSession(folder, current, by) {
   // In het dagoverzicht zetten zodra de laatste printjes binnen zijn (of bij Betaald / nieuwe klant).
   current.logPending = true;
   saveStationSessions();
+  // Schone kiosk (freshChrome): de bestanden van de klant meteen wissen, niet pas bij de volgende klant.
+  if (freshChromeFor(folder)) {
+    clearFolderFiles(folder);
+    pendingOpenFiles.delete(folder);
+  }
   const station = describeStation(folder);
   const startedAt = current.startedAt;
   setTimeout(() => flushSessionLog(folder, startedAt), (printCountingFor(folder) ? printGraceAfterStopMs : 0) + 1000).unref();

@@ -225,6 +225,14 @@ try {
     $allow = "$policy\AutomaticDownloadsAllowedForUrls"
     New-Item -Path $allow -Force | Out-Null
     Set-ItemProperty -Path $allow -Name '1' -Value $server
+    # Schone kiosk: pop-ups van de kiosk toestaan (ook na een nieuw, leeg Chrome-profiel),
+    # nooit wachtwoorden of adressen bewaren, geen inlog- en welkomstschermen.
+    $popups = "$policy\PopupsAllowedForUrls"
+    New-Item -Path $popups -Force | Out-Null
+    Set-ItemProperty -Path $popups -Name '1' -Value $server
+    foreach ($name in @('PasswordManagerEnabled', 'AutofillAddressEnabled', 'AutofillCreditCardEnabled', 'BrowserSignin', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled', 'DefaultBrowserSettingEnabled')) {
+        Set-ItemProperty -Path $policy -Name $name -Value 0 -Type DWord
+    }
     Write-Ok "Downloads gaan automatisch naar $root\_Inbox (geldt na herstart van Chrome)."
 
     function New-HiddenAction([string]$script) {

@@ -89,6 +89,22 @@ try {
         }
     }
 
+    # Chrome-beleid voor een schone kiosk: pop-ups van de kiosk mogen (ook na een nieuw,
+    # leeg profiel), nooit wachtwoorden of adressen bewaren, geen inlog- en welkomstschermen.
+    $stationUrl = (Get-Content 'C:\kiosk\station.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $serverMatch = [regex]::Match([string]$stationUrl, '^(https?://[^/]+)')
+    if ($serverMatch.Success) {
+        $policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+        New-Item -Path $policy -Force | Out-Null
+        $popups = "$policy\PopupsAllowedForUrls"
+        New-Item -Path $popups -Force | Out-Null
+        Set-ItemProperty -Path $popups -Name '1' -Value $serverMatch.Groups[1].Value
+        foreach ($name in @('PasswordManagerEnabled', 'AutofillAddressEnabled', 'AutofillCreditCardEnabled', 'BrowserSignin', 'PrivacySandboxPromptEnabled', 'PromotionalTabsEnabled', 'DefaultBrowserSettingEnabled')) {
+            Set-ItemProperty -Path $policy -Name $name -Value 0 -Type DWord
+        }
+        $done.Add('Chrome-beleid')
+    }
+
     # Kiosk-Chrome herstarten zodat de nieuwe instellingen (schermvullend) gelden.
     if (Get-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue) {
         try { Stop-ScheduledTask -TaskName 'FD Kiosk' -ErrorAction SilentlyContinue } catch { }
