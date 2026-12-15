@@ -2443,6 +2443,12 @@ function latestVersion() {
   return releases.length ? String(releases[0].version) : '';
 }
 
+// Versie van de pc-pakketten: de nieuwste wijziging die de kiosk-pc raakt (pc: true).
+function latestPcVersion() {
+  const release = readReleases().find((r) => r && r.pc);
+  return release ? String(release.version) : latestVersion();
+}
+
 // Welke bestanden in welk pakket: [map in tools, bestand (leeg = hele map), pad in de zip]
 const adminPackages = {
   'FD-Kiosk-installatie.zip': {
@@ -2489,7 +2495,7 @@ function packageFiles(pkg, baseDir) {
 function sendAdminPackage(res, name, stable) {
   const pkg = adminPackages[name];
   const baseDir = stable ? path.join(stableDir, stable) : toolsDir;
-  const version = stable || latestVersion();
+  const version = stable || latestPcVersion();
   const archive = archiver('zip', { zlib: { level: 9 } });
   res.setHeader('Content-Type', 'application/zip');
   const fileName = stable ? name.replace(/\.zip$/, '-' + stable + '.zip') : name;
@@ -2519,7 +2525,7 @@ function sendAdminPage(res, base, back) {
     back,  // terug naar de monitor
     printerKey: accessKeys.printer,
     passwordOn: !!ownerPassword(),
-    version: latestVersion(),
+    version: latestPcVersion(),
     releases: readReleases(),
     stable: readStableVersions(),
     packages: Object.keys(adminPackages),
