@@ -39,11 +39,15 @@ function Get-StationStatus {
     try { return Invoke-RestMethod -Uri $statusUrl -TimeoutSec 4 -UseBasicParsing } catch { return $null }
 }
 
+# Het bedankscherm moet blijven reageren (anders toont Windows "Reageert niet").
+function Pump { if ($script:splash) { try { [System.Windows.Forms.Application]::DoEvents() } catch { } } }
+
 function Stop-KioskChrome {
     Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
         Where-Object { $_.CommandLine -like "*chrome-profiel*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     for ($i = 0; $i -lt 20; $i++) {
+        Pump
         $left = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like "*chrome-profiel*" }
         if (-not $left) { break }
         Start-Sleep -Milliseconds 250
@@ -53,16 +57,37 @@ function Stop-KioskChrome {
 # Het hele profiel weg: Chrome maakt bij de volgende start een nieuw, leeg profiel.
 # Instellingen van de kiosk zelf (printmap, pop-ups, downloads) staan in het
 # register (beleid) en blijven dus gewoon gelden.
+# Snel: de map eerst hernoemen (direct klaar), dan op de achtergrond wissen.
 function Clear-Profile([string]$why) {
-    for ($i = 0; $i -lt 5; $i++) {
-        if (-not (Test-Path $profiel)) { break }
-        try { Remove-Item -LiteralPath $profiel -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 500 }
-    }
     if (Test-Path $profiel) {
-        "$(Get-Date) Chrome-profiel kon niet helemaal gewist worden ($why)" | Out-File $log -Append
+        $old = $profiel + '-weg-' + (Get-Date -Format 'yyyyMMddHHmmss')
+        $renamed = $false
+        for ($i = 0; $i -lt 10 -and -not $renamed; $i++) {
+            try { Rename-Item -LiteralPath $profiel -NewName (Split-Path $old -Leaf) -ErrorAction Stop; $renamed = $true }
+            catch { Pump; Start-Sleep -Milliseconds 300 }
+        }
+        if (-not $renamed) {
+            try { Remove-Item -LiteralPath $profiel -Recurse -Force -ErrorAction Stop } catch { }
+        }
+    }
+    Remove-OldProfiles
+    if (Test-Path $profiel) {
+        "$(Get-Date) Chrome-profiel kon niet gewist worden ($why)" | Out-File $log -Append
     } else {
         "$(Get-Date) Chrome-profiel gewist ($why)" | Out-File $log -Append
     }
+}
+
+# Oude, hernoemde profielen op de achtergrond verwijderen.
+function Remove-OldProfiles {
+    Get-ChildItem -LiteralPath $map -Directory -Filter 'chrome-profiel-weg-*' -ErrorAction SilentlyContinue | ForEach-Object {
+        Start-Process -FilePath "$env:WINDIR\System32\cmd.exe" -ArgumentList ('/c rmdir /s /q "' + $_.FullName + '"') -NoNewWindow
+    }
+}
+
+function Test-KioskWindow {
+    $p = Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*FD Printing Center*' } | Select-Object -First 1
+    return [bool]$p
 }
 
 # Bedankscherm over alles heen, tot de nieuwe Chrome er staat.
@@ -184,9 +209,11 @@ $wasActive = ($status -and ($status.status -eq 'active' -or $status.status -eq '
 if ($fresh -and -not $wasActive) {
     Stop-KioskChrome
     Clear-Profile 'opstarten'
+} else {
+    Remove-OldProfiles
 }
 $lastCheck = Get-Date
-$splashUntil = $null
+$splashSince = $null
 
 while ($true) {
     $kiosk = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
@@ -201,9 +228,12 @@ while ($true) {
         }
     }
 
-    # Bedankscherm weg zodra de nieuwe Chrome er een paar seconden staat.
-    if ($splashUntil -and (Get-Date) -ge $splashUntil) { Hide-Splash; $splashUntil = $null }
-    if ($script:splash) { [System.Windows.Forms.Application]::DoEvents() }
+    # Bedankscherm weg zodra de nieuwe kiosk er staat (minstens 4 s, hooguit 25 s).
+    if ($splashSince) {
+        $shown = ((Get-Date) - $splashSince).TotalSeconds
+        if (($shown -ge 4 -and (Test-KioskWindow)) -or $shown -ge 25) { Hide-Splash; $splashSince = $null }
+    }
+    Pump
 
     # Elke 5 s: is de sessie van de klant net afgelopen? Dan schoon opnieuw.
     if (((Get-Date) - $lastCheck).TotalSeconds -ge 5) {
@@ -217,7 +247,7 @@ while ($true) {
                 Show-Splash
                 Stop-KioskChrome
                 Clear-Profile 'einde sessie'
-                $splashUntil = (Get-Date).AddSeconds(6)
+                $splashSince = Get-Date
             }
             $wasActive = $active
         }

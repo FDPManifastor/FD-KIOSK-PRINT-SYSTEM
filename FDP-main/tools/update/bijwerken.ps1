@@ -84,8 +84,12 @@ try {
                 $triggers += New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
             }
         }
-        Set-ScheduledTask -TaskName $task -Action $action -Trigger $triggers | Out-Null
-        $done.Add("taak $task onzichtbaar")
+        try {
+            Set-ScheduledTask -TaskName $task -Action $action -Trigger $triggers -ErrorAction Stop | Out-Null
+            $done.Add("taak $task onzichtbaar")
+        } catch {
+            $done.Add("taak $task NIET aangepast (" + $_.Exception.Message + ")")
+        }
     }
 
     # Taken opnieuw starten zodat de nieuwe scripts draaien.
@@ -132,8 +136,9 @@ try {
     }
     if (Get-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue) {
         try { Stop-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue } catch { }
-        Start-Sleep -Seconds 1
+        Start-Sleep -Seconds 3
         Start-ScheduledTask -TaskName 'FD Kiosk Terugknop'
+        $done.Add('terugknop herstart')
     }
 
     $versie = ''
