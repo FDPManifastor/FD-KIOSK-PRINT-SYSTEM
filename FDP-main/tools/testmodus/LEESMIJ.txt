@@ -1,0 +1,30 @@
+FD KIOSK - TESTMODUS
+====================
+
+Voor de test-pc: een computer die ook voor gewoon werk wordt gebruikt.
+De kiosk staat alleen aan als jij test.
+
+Eenmalig
+1. Installeer de kiosk gewoon met FD-Kiosk-installatie (Installeren.bat).
+   Kies het Teststation. Kies bij "Pc nu herstarten?" Nee.
+2. Zet deze map op het bureaublad.
+3. Dubbelklik op Test-UIT.bat. De kiosk sluit en start niet meer vanzelf.
+
+Testen
+1. Sluit je gewone Chrome.
+2. Dubbelklik op Test-AAN.bat (Ja bij de beheerdersvraag). De kiosk start.
+3. Geef het teststation vrij op de monitor en test.
+4. Klaar? Druk Ctrl+Alt+Del, open Taakbeheer, kies Bestand > Nieuwe taak
+   uitvoeren, blader naar Test-UIT.bat en start hem. Of druk Alt+Tab naar het
+   bureaublad en dubbelklik op Test-UIT.bat.
+5. Sluit Chrome helemaal af en open hem opnieuw. Hij werkt weer gewoon.
+
+Goed om te weten
+- Zolang de test AAN staat, gelden de kiosk-instellingen voor alle Chrome-vensters
+  op deze pc: downloads gaan naar C:\kiosk\print\_Inbox en worden na de sessie
+  gewist, en Chrome bewaart geen wachtwoorden. Werk dan niet in je gewone Chrome.
+- Test-UIT haalt die instellingen weer weg. De installatie zelf (C:\kiosk, de
+  printerwachtrijen "FD ...") blijft staan.
+- Een update op de test-pc: zet de test AAN, draai Bijwerken.bat, test, en zet
+  hem daarna weer UIT.
+- Helemaal verwijderen: Verwijderen.bat uit FD-Kiosk-installatie.
