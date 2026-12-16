@@ -1,1 +1,6 @@
 tools/printer-agent.json
+
+# Nooit in de repo: sleutels, logboeken en gegevens van de server
+uploads/
+tools/uploads/
+server.log

@@ -10,6 +10,34 @@ const pdfLayout = require('./pdf-layout');
 const pdfImage = require('./pdf-image');
 const setupAnalytics = require('./analytics');
 const { createLightspeed } = require('./lightspeed');
+
+// Blijvende opslag. Alles wat de server bewaart (lopende sessies, dagoverzicht, sleutels,
+// klantbestanden) staat in uploads/. Met UPLOADS_ROOT (Dockerfile: /data/uploads) wijst
+// uploads/ naar die map. Hangt daar een Render-schijf op /data, dan overleeft alles een
+// herstart of deploy. Zonder schijf werkt het zoals voorheen: leeg na elke herstart.
+(function linkUploadsRoot() {
+  const root = (process.env.UPLOADS_ROOT || '').trim();
+  if (!root) return;
+  try {
+    const local = path.resolve('uploads');
+    if (path.resolve(root) === local) return;
+    fs.mkdirSync(root, { recursive: true });
+    let stat = null;
+    try { stat = fs.lstatSync(local); } catch (error) { stat = null; }
+    if (stat && stat.isSymbolicLink()) return;
+    if (stat && stat.isDirectory()) {
+      if (fs.readdirSync(local).length) {
+        console.warn('Opslag: uploads/ bevat al bestanden; UPLOADS_ROOT wordt niet gebruikt.');
+        return;
+      }
+      fs.rmdirSync(local);
+    }
+    fs.symlinkSync(root, local, 'dir');
+    console.log('Opslag: uploads -> ' + root);
+  } catch (error) {
+    console.warn('Opslag: UPLOADS_ROOT niet gekoppeld (' + error.message + '); uploads/ blijft lokaal.');
+  }
+}());
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
