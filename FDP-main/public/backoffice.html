@@ -179,7 +179,15 @@
      const extraMin = p.stepCents ? Math.round(extraCents / p.stepCents) * p.stepMinutes : 0;
      const timeDetail = station.free ? 'Vrije sessie' : 'Opstartkosten ' + euro(p.baseCents) + ' (eerste ' + p.baseMinutes + ' min)' + (extraCents ? ' + ' + extraMin + ' min extra ' + euro(extraCents) : '');
      const pr = station.prints || { pages: 0, cents: 0, lines: [] };
-     const printDetail = (pr.lines || []).map(function (l) { return l.count + '× ' + l.label + ' ' + tierText(l) + ' = ' + euro(l.cents); }).join('<br>') || 'Nog geen printjes';
+     // Opbouw per soort, altijd alle vier de regels: zo neem je het een-op-een over in de kassa.
+     const printRows = [['bwA4', 'Zwart-wit A4'], ['bwA3', 'Zwart-wit A3'], ['colorA4', 'Kleur A4'], ['colorA3', 'Kleur A3']].map(function (row) {
+      const line = (pr.lines || []).filter(function (l) { return l.type === row[0]; })[0];
+      const count = line ? line.count : 0;
+      return '<div class="flex items-baseline justify-between gap-2 py-0.5 ' + (count ? 'font-bold text-zinc-900' : 'text-zinc-400') + '">'
+       + '<span><span class="inline-block w-10 text-right tabular">' + count + '×</span> ' + row[1]
+       + (count ? ' <span class="text-xs font-normal text-zinc-500">' + tierText(line) + '</span>' : '') + '</span>'
+       + '<span class="tabular">' + euro(line ? line.cents : 0) + '</span></div>';
+     }).join('');
      const offline = station.printer && !station.printer.connected
       ? ' <span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">printer niet verbonden</span>' : '';
      const ded = pr.deduct || {};
@@ -187,7 +195,8 @@
      return '<div class="flex justify-between font-bold"><span>🖥 Computergebruik</span><span class="tabular">' + euro(timeCents) + '</span></div>'
       + '<p class="mb-1.5 text-xs text-zinc-500">' + timeDetail + '</p>'
       + '<div class="flex justify-between font-bold"><span>🖨 Printen · ' + pr.pages + ' printje' + (pr.pages === 1 ? '' : 's') + offline + '</span><span class="tabular">' + euro(pr.cents) + '</span></div>'
-      + '<p class="mb-1.5 text-xs text-zinc-500">' + printDetail + (dedText ? '<br><span class="text-blue-600">Gecorrigeerd: ' + dedText + ' niet gerekend</span>' : '') + '</p>'
+      + '<div class="mb-1.5 mt-0.5 border-l-4 border-zinc-200 pl-2">' + printRows + '</div>'
+      + (dedText ? '<p class="mb-1.5 text-xs text-blue-600">Gecorrigeerd: ' + dedText + ' niet gerekend</p>' : '')
       + '<div class="flex justify-between border-t-2 border-zinc-300 pt-1.5 text-base font-extrabold text-zinc-900"><span>Totaal' + (ended ? ' te betalen' : '') + '</span><span class="tabular">' + euro(timeCents + pr.cents) + '</span></div>';
     }
 
