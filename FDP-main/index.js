@@ -9,6 +9,7 @@ const office = require('./office');
 const pdfLayout = require('./pdf-layout');
 const pdfImage = require('./pdf-image');
 const setupAnalytics = require('./analytics');
+const setupPcUpdate = require('./pc-update');
 const { createLightspeed } = require('./lightspeed');
 const { PDFDocument: PDFLibDocument, StandardFonts } = require('pdf-lib');
 const sharp = require('sharp');
@@ -2453,7 +2454,7 @@ function latestPcVersion() {
 const adminPackages = {
   'FD-Kiosk-installatie.zip': {
     root: 'FD-Kiosk-installatie/',
-    parts: [['kiosk-installer', '', ''], ['kiosk-terugknop', 'terugknop.ps1', ''], ['direct-printen', '', 'Direct-printen/']]
+    parts: [['kiosk-installer', '', ''], ['kiosk-terugknop', 'terugknop.ps1', ''], ['update', 'updater.ps1', ''], ['direct-printen', '', 'Direct-printen/']]
   },
   'FD-Kiosk-update.zip': {
     root: 'FD-Kiosk-update/',
@@ -2487,7 +2488,9 @@ function packageFiles(pkg, baseDir) {
   pkg.parts.forEach(([dir, file, prefix]) => {
     const base = path.join(baseDir || toolsDir, dir);
     const names = file ? [file] : fs.readdirSync(base).filter((name) => fs.statSync(path.join(base, name)).isFile());
-    names.forEach((name) => files.push({ source: path.join(base, name), name: pkg.root + prefix + name }));
+    // Een oudere werkende versie heeft niet elk bestand (bijv. de updater): overslaan.
+    names.filter((name) => fs.existsSync(path.join(base, name)))
+      .forEach((name) => files.push({ source: path.join(base, name), name: pkg.root + prefix + name }));
   });
   return files;
 }
@@ -2586,6 +2589,26 @@ app.get('/admin/download/versie/:version/:name', (req, res) => {
 app.get('/beheer/:key/download/versie/:version/:name', (req, res) => {
   if (!requireOwnerPage(req, res)) return;
   return sendAdminDownload(res, req.params.name, req.params.version);
+});
+
+// Updates op afstand voor de kiosk-pc's (zie pc-update.js).
+setupPcUpdate(app, {
+  express,
+  sql: lightspeedSql,
+  toolsDir,
+  stableDir,
+  parts: adminPackages['FD-Kiosk-update.zip'].parts,
+  readStableVersions,
+  latestPcVersion,
+  validFolders,
+  isValidFolder,
+  stationLabel,
+  stationInfo: (folder) => (stationConfig.stations || []).find((s) => s.folder === folder) || {},
+  sessionStatus: (folder) => (timerFolders.includes(folder) ? describeStation(folder).status : 'disabled'),
+  printerKey: accessKeys.printer,
+  sameSecret,
+  requirePasswordPage,
+  requireOwnerPage
 });
 
 // De oude openbare /browser is uitgeschakeld.

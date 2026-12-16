@@ -13,3 +13,9 @@ Wil je iets anders instellen (ander station, ander IP-adres)? Gebruik dan
 FD-Kiosk-installatie (Installeren.bat).
 
 Welke versie staat erop? Zie C:\kiosk\versie.txt
+
+Updates op afstand
+Bijwerken zet ook de updater op de pc (taak "FD Kiosk Updater"). Daarna haalt de
+pc zelf de versie op die je op de Admin-pagina kiest (Kiosk-pc's bijwerken) en
+hoef je Bijwerken.bat niet meer met de hand te draaien.
+Logboek: C:\Program Files\FD Kiosk\update-log.txt

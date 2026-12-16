@@ -37,6 +37,13 @@
    details{margin-top:10px}
    summary{cursor:pointer;font-weight:700}
    ol{margin:8px 0 0;padding-left:22px;line-height:1.6}
+   select{font:inherit;border:1px solid #d4d4d8;border-radius:10px;padding:9px 10px;background:#fff;max-width:100%}
+   .pc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+   .pc-row button{padding:8px 12px}
+   .btn-red{background:#dc2626;color:#fff}
+   #pc-msg{margin-top:10px;font-weight:700}
+   .scroll{overflow-x:auto}
+   .scroll table{min-width:720px}
    @media (max-width:700px){.grid2{grid-template-columns:1fr}}
   </style>
  </head>
@@ -81,6 +88,27 @@
     <h2>Werkende versies</h2>
     <p class="muted">Versies die getest zijn en werken. Zo kun je altijd terug naar een versie die werkte: download het update-pakket van die versie en dubbelklik op Bijwerken.bat.</p>
     <div id="stable"></div>
+   </section>
+
+   <!-- Kiosk-pc's bijwerken (updates op afstand) -->
+   <section class="card">
+    <h2>Kiosk-pc's bijwerken</h2>
+    <p class="muted">Kies per station welke versie erop hoort. De pc haalt die binnen 10 minuten zelf op en werkt bij zodra er geen klant bezig is. Start de kiosk daarna niet, dan zet de pc de vorige versie terug.</p>
+    <div class="key">
+     <select id="pc-bulk-version" aria-label="Werkende versie"></select>
+     <span id="pc-bulk-buttons" class="pc-row"></span>
+    </div>
+    <p class="muted" style="margin-top:6px">Naar meer stations tegelijk kan alleen een werkende versie. De nieuwste, nog niet geteste versie kies je per station; dat station krijgt daarna elke nieuwe versie meteen na een deploy (handig voor het teststation).</p>
+    <div id="pc-msg"></div>
+    <div id="pc-table" class="scroll"><p class="muted" style="margin-top:12px">Laden...</p></div>
+    <details>
+     <summary>Hoe krijgt een pc de updater?</summary>
+     <ol>
+      <li>Eenmalig met de hand: download het update-pakket, pak het uit op de pc en dubbelklik op Bijwerken.bat. Een nieuwe installatie heeft de updater er al in.</li>
+      <li>Daarna meldt de pc zich hier binnen 10 minuten met zijn versie.</li>
+      <li>Logboek op de pc: C:\Program Files\FD Kiosk\update-log.txt</li>
+     </ol>
+    </details>
    </section>
 
    <!-- Dagoverzicht -->
@@ -198,6 +226,131 @@
         + (r.pc ? '<span class="badge b-pc">pc bijwerken</span>' : '<span class="badge b-site">alleen website</span>')
         + '</summary><ul>' + (r.items || []).map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') + '</ul></details>';
     }).join('') || '<p class="muted">Nog geen wijzigingen.</p>';
+
+    // Kiosk-pc's bijwerken (updates op afstand)
+    var pcNames = { amsterdam: 'Amsterdam', utrecht: 'Utrecht', hoogvliet: 'Hoogvliet', test: 'Teststation' };
+    var pcData = null;
+    function pcAgo(ms) {
+      var sec = Math.max(0, Math.round(ms / 1000));
+      if (sec < 90) return 'zojuist';
+      if (sec < 3600) return Math.round(sec / 60) + ' min geleden';
+      if (sec < 172800) return Math.round(sec / 3600) + ' uur geleden';
+      return Math.round(sec / 86400) + ' dagen geleden';
+    }
+    function pcMessage(text, bad) {
+      var el = document.getElementById('pc-msg');
+      el.textContent = text || '';
+      el.className = bad ? 'warn' : 'ok';
+    }
+    function pcStatus(st, now) {
+      var r = st.report, t = st.target;
+      if (!r) return '<span class="warn">nog nooit gemeld</span><br><span class="muted">updater staat er nog niet op, of de pc staat uit</span>';
+      var late = now - r.at > 30 * 60 * 1000;
+      if (late) return '<span class="warn">pc niet gezien sinds ' + esc(pcAgo(now - r.at)) + '</span>';
+      if (!t) return '<span class="off">geen doelversie: de pc doet niets</span>';
+      if (!t.ok) return '<span class="warn">' + esc(t.reason) + '</span>';
+      if (r.version === t.version) return '<span class="ok">bijgewerkt</span>';
+      if (r.state === 'mislukt' && r.stateVersion === t.version) {
+        return '<span class="warn">mislukt</span><br><span class="muted">' + esc(r.message) + '</span><br>'
+          + '<button type="button" data-pc-retry="' + esc(st.folder) + '">Opnieuw proberen</button>';
+      }
+      if (r.state === 'fout') return '<span class="warn">fout bij het ophalen</span><br><span class="muted">' + esc(r.message) + '</span>';
+      if (st.busy) return '<span class="warn">wacht tot de klant klaar is</span>';
+      return '<span class="warn">wordt binnen 10 minuten bijgewerkt</span>';
+    }
+    function pcRender() {
+      var d = pcData;
+      if (!d) return;
+      var versions = d.versions || [];
+      var bulk = document.getElementById('pc-bulk-version');
+      var keep = bulk.value;
+      var stable = versions.filter(function (v) { return v.stable && v.auto; });
+      bulk.innerHTML = stable.map(function (v) { return '<option value="' + esc(v.value) + '">' + esc(v.label) + '</option>'; }).join('')
+        || '<option value="">Nog geen werkende versie met updater</option>';
+      if (keep) bulk.value = keep;
+      var groups = {};
+      (d.stations || []).forEach(function (st) { (groups[st.location || 'test'] = groups[st.location || 'test'] || []).push(st); });
+      document.getElementById('pc-bulk-buttons').innerHTML = stable.length
+        ? '<button type="button" class="btn-red" data-pc-bulk="*">Alle stations</button>'
+          + Object.keys(groups).map(function (loc) { return '<button type="button" data-pc-bulk="' + esc(loc) + '">' + esc(pcNames[loc] || loc) + '</button>'; }).join('')
+        : '';
+      var html = Object.keys(groups).map(function (loc) {
+        return '<div class="loc">' + esc(pcNames[loc] || loc) + '</div><table><tr><th>Station</th><th>Versie op de pc</th><th>Laatst gemeld</th><th style="width:34%">Doelversie</th><th style="width:26%">Status</th></tr>'
+          + groups[loc].map(function (st) {
+            var r = st.report, current = st.target ? st.target.setting : '';
+            var options = '<option value="">Geen (niets doen)</option>' + versions.map(function (v) {
+              return '<option value="' + esc(v.value) + '"' + (v.value === current ? ' selected' : '') + (v.auto ? '' : ' disabled') + '>'
+                + esc(v.label) + (v.auto ? '' : ' - zonder updater') + '</option>';
+            }).join('');
+            return '<tr><td>' + esc(st.label) + '</td>'
+              + '<td>' + (r ? esc(r.version || 'onbekend') : '<span class="off">-</span>') + '</td>'
+              + '<td>' + (r ? esc(pcAgo(d.serverNow - r.at)) : '<span class="off">-</span>') + '</td>'
+              + '<td><div class="pc-row"><select data-pc-select="' + esc(st.folder) + '">' + options + '</select>'
+              + '<button type="button" data-pc-set="' + esc(st.folder) + '">Zet</button></div></td>'
+              + '<td>' + pcStatus(st, d.serverNow) + '</td></tr>';
+          }).join('') + '</table>';
+      }).join('');
+      if (d.storeError) html = '<p class="warn" style="margin-top:12px">Doelversies konden niet geladen worden: ' + esc(d.storeError) + '</p>' + html;
+      else if (d.store !== 'database') html = '<p class="warn" style="margin-top:12px">Let op: er is geen database gekoppeld. De doelversies vervallen bij een deploy; de pc\'s doen dan niets tot je ze opnieuw kiest.</p>' + html;
+      document.getElementById('pc-table').innerHTML = html;
+    }
+    var pcEditing = false;
+    async function pcRefresh() {
+      if (pcEditing) return;
+      try {
+        var res = await fetch(base + '/pc-status', { cache: 'no-store' });
+        if (!res.ok) throw new Error('status ' + res.status);
+        pcData = await res.json();
+        pcRender();
+      } catch (e) {
+        document.getElementById('pc-table').innerHTML = '<p class="warn" style="margin-top:12px">Overzicht niet te laden.</p>';
+      }
+    }
+    async function pcSet(folders, version, label) {
+      pcMessage('Bezig...', false);
+      try {
+        var res = await fetch(base + '/pc-target', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folders: folders, version: version }) });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Opslaan mislukt.');
+        pcData = data;
+        pcEditing = false;
+        pcRender();
+        pcMessage(label, false);
+      } catch (e) {
+        pcMessage(e.message, true);
+      }
+    }
+    document.getElementById('pc-table').addEventListener('change', function (ev) {
+      if (!ev.target.getAttribute('data-pc-select')) return;
+      pcEditing = true;   // keuze niet overschrijven door de verversing
+      setTimeout(function () { pcEditing = false; }, 120000);
+    });
+    document.getElementById('pc-table').addEventListener('click', function (ev) {
+      var folder = ev.target.getAttribute('data-pc-set');
+      if (folder) {
+        var select = document.querySelector('[data-pc-select="' + folder + '"]');
+        var text = select.options[select.selectedIndex].textContent;
+        if (!confirm('Doelversie voor ' + folder + ' zetten op:\n' + text + '?')) return;
+        pcSet([folder], select.value, 'Opgeslagen voor ' + folder + '.');
+        return;
+      }
+      folder = ev.target.getAttribute('data-pc-retry');
+      if (folder && pcData) {
+        var st = (pcData.stations || []).filter(function (s) { return s.folder === folder; })[0];
+        if (st && st.target) pcSet([folder], st.target.setting, 'Opnieuw proberen gestart voor ' + folder + '.');
+      }
+    });
+    document.getElementById('pc-bulk-buttons').addEventListener('click', function (ev) {
+      var loc = ev.target.getAttribute('data-pc-bulk');
+      var version = document.getElementById('pc-bulk-version').value;
+      if (!loc || !version || !pcData) return;
+      var list = (pcData.stations || []).filter(function (st) { return loc === '*' || (st.location || 'test') === loc; });
+      var where = loc === '*' ? 'ALLE ' + list.length + ' stations' : (pcNames[loc] || loc) + ' (' + list.length + ' stations)';
+      if (!confirm('Versie ' + version + ' uitrollen naar ' + where + '?\n\nDe pc\'s werken zichzelf bij zodra er geen klant bezig is.')) return;
+      pcSet(list.map(function (st) { return st.folder; }), version, 'Versie ' + version + ' ingesteld voor ' + where + '.');
+    });
+    pcRefresh();
+    setInterval(pcRefresh, 30000);
 
     // Status per station
     var names = { amsterdam: 'Amsterdam', utrecht: 'Utrecht', hoogvliet: 'Hoogvliet', test: 'Teststation' };

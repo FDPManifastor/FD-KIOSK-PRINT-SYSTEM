@@ -2,7 +2,11 @@
 #
 # Zet de nieuwste scripts in C:\kiosk en herstart de taken. Instellingen blijven
 # staan (station, printer, printersleutel, printerwachtrijen). Er worden geen
-# vragen gesteld. Gestart door Bijwerken.bat (met beheerdersrechten).
+# vragen gesteld. Gestart door Bijwerken.bat (met beheerdersrechten), of door de
+# updater met -Silent: dan komt er geen melding op het scherm en staat het
+# resultaat in bijwerken-resultaat.txt naast dit script.
+
+param([switch]$Silent)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -55,6 +59,59 @@ try {
                 -Principal $kioskTaak.Principal -Settings $kioskTaak.Settings `
                 -Description "Knop 'Terug naar de kiosk' bij Gmail e.d." | Out-Null
             $done.Add('taak terugknop')
+        }
+    }
+
+    # Updater (updates op afstand): script en instellingen in "C:\Program Files\FD Kiosk"
+    # (alleen een beheerder kan daar schrijven; de taak draait als SYSTEM).
+    $updSrc = Join-Path $here 'updater.ps1'
+    if (Test-Path $updSrc) {
+        $updHome = Join-Path $env:ProgramFiles 'FD Kiosk'
+        if (-not (Test-Path $updHome)) { New-Item -ItemType Directory -Path $updHome -Force | Out-Null }
+        Copy-Item -Force $updSrc (Join-Path $updHome 'updater.ps1')
+        $done.Add('updater.ps1')
+        $updConfig = Join-Path $updHome 'updater.json'
+        if (-not (Test-Path $updConfig)) {
+            $updServer = ''; $updStation = ''
+            $updUrl = [string](Get-Content 'C:\kiosk\station.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
+            $updMatch = [regex]::Match($updUrl, '^(https://[A-Za-z0-9.-]+)/.*files_([A-Za-z0-9_]+)\.html')
+            if ($updMatch.Success) { $updServer = $updMatch.Groups[1].Value; $updStation = $updMatch.Groups[2].Value }
+            if (-not $updStation -and (Test-Path 'C:\kiosk\print-config.json')) {
+                try {
+                    $updPrint = Get-Content -Raw 'C:\kiosk\print-config.json' | ConvertFrom-Json
+                    if ([string]$updPrint.server -match '^https://[A-Za-z0-9.-]+$' -and [string]$updPrint.station -match '^[A-Za-z0-9_]+$') {
+                        $updServer = [string]$updPrint.server; $updStation = [string]$updPrint.station
+                    }
+                } catch { }
+            }
+            if ($updStation) {
+                @{ server = $updServer; station = $updStation } | ConvertTo-Json | Set-Content -Path $updConfig -Encoding ASCII
+                $done.Add("updater voor station $updStation")
+            } else {
+                $done.Add('updater NIET ingesteld (station onbekend; draai Installeren.bat)')
+            }
+        }
+        $updTaak = 'FD Kiosk Updater'
+        # Tijdens een automatische update draait de taak zelf: dan niet opnieuw aanmaken.
+        if (-not ($Silent -and (Get-ScheduledTask -TaskName $updTaak -ErrorAction SilentlyContinue))) {
+            try {
+                $updActie = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
+                    -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $updHome 'updater.ps1') + '"')
+                $updStart = New-ScheduledTaskTrigger -AtStartup
+                $updStart.Delay = 'PT2M'
+                $updHerhaal = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 10)
+                $updPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+                $updSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+                    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+                Register-ScheduledTask -TaskName $updTaak -Action $updActie -Trigger @($updStart, $updHerhaal) `
+                    -Principal $updPrincipal -Settings $updSettings -Force `
+                    -Description 'Haalt updates voor de FD Kiosk op (doelversie van de Admin-pagina)' | Out-Null
+                $done.Add('taak updater')
+                # Meteen een keer draaien, zodat de pc zich direct meldt op de Admin-pagina.
+                try { Start-ScheduledTask -TaskName $updTaak } catch { }
+            } catch {
+                $done.Add('taak updater NIET aangemaakt (' + $_.Exception.Message + ')')
+            }
         }
     }
 
@@ -160,8 +217,16 @@ try {
     if (Test-Path $versionFile) { $versie = (Get-Content $versionFile | Select-Object -First 1) }
     if ($versie) { Set-Content -Path 'C:\kiosk\versie.txt' -Value $versie -Encoding ASCII }
 
-    [void][System.Windows.Forms.MessageBox]::Show("Bijgewerkt naar $versie.`n`nNieuwe bestanden: $($done -join ', ')`n`nDe kiosk is opnieuw gestart.", $titel, 'OK', 'Information')
+    if ($Silent) {
+        try { Set-Content -Path (Join-Path $here 'bijwerken-resultaat.txt') -Value ("Bijgewerkt naar $versie. " + ($done -join ', ')) -Encoding UTF8 } catch { }
+    } else {
+        [void][System.Windows.Forms.MessageBox]::Show("Bijgewerkt naar $versie.`n`nNieuwe bestanden: $($done -join ', ')`n`nDe kiosk is opnieuw gestart.", $titel, 'OK', 'Information')
+    }
 } catch {
-    [void][System.Windows.Forms.MessageBox]::Show("Bijwerken gestopt:`n`n" + $_.Exception.Message, $titel, 'OK', 'Error')
+    if ($Silent) {
+        try { Set-Content -Path (Join-Path $here 'bijwerken-resultaat.txt') -Value ('Bijwerken gestopt: ' + $_.Exception.Message) -Encoding UTF8 } catch { }
+    } else {
+        [void][System.Windows.Forms.MessageBox]::Show("Bijwerken gestopt:`n`n" + $_.Exception.Message, $titel, 'OK', 'Error')
+    }
     exit 1
 }

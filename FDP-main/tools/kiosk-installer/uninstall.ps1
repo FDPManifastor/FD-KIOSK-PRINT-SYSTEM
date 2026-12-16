@@ -11,6 +11,8 @@ if (Test-Path "$bron\stoppen.ps1") { & "$bron\stoppen.ps1" }
 
 Unregister-ScheduledTask -TaskName "FD Kiosk" -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName "FD Kiosk Terugknop" -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName "FD Kiosk Updater" -Confirm:$false -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $env:ProgramFiles "FD Kiosk") -Recurse -Force -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like "*terugknop.ps1*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

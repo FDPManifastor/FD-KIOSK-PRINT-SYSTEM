@@ -2,6 +2,20 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.16",
+      "date": "2026-12-16",
+      "title": "Updates op afstand (updater)",
+      "pc": true,
+      "items": [
+        "Nieuwe taak 'FD Kiosk Updater' op de kiosk-pc: haalt zelf de versie op die je op de Admin-pagina kiest en werkt bij zodra er geen klant bezig is",
+        "Admin-pagina: per station de versie op de pc, wanneer de pc zich het laatst meldde en of de update gelukt is",
+        "Uitrollen per station, per locatie of naar alles; in bulk alleen werkende versies",
+        "Start de kiosk na een update niet, dan zet de pc de vorige versie terug",
+        "Eenmalig met de hand bijwerken (Bijwerken.bat) om de updater op een pc te krijgen",
+        "Installatie zet nu ook de versie in C:\\kiosk\\versie.txt"
+      ]
+    },
+    {
       "version": "2026.12.15-5",
       "date": "2026-12-15",
       "title": "Admin: werkende versies bewaren",

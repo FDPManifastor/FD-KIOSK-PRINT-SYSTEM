@@ -159,6 +159,39 @@ Set-Content -Path "$map\Kiosk-stoppen.bat" -Encoding ASCII -Value @(
 )
 Write-Host "[OK] Bestanden geplaatst in $map" -ForegroundColor Green
 
+if (Test-Path "$bron\VERSIE.txt") { Copy-Item "$bron\VERSIE.txt" "$map\versie.txt" -Force }
+
+# Updater (updates op afstand): in "C:\Program Files\FD Kiosk" (alleen beheerder kan
+# daar schrijven), taak "FD Kiosk Updater" als SYSTEM, elke 10 minuten.
+if (Test-Path "$bron\updater.ps1") {
+    $updHome = Join-Path $env:ProgramFiles "FD Kiosk"
+    New-Item -ItemType Directory -Path $updHome -Force | Out-Null
+    Copy-Item "$bron\updater.ps1" (Join-Path $updHome "updater.ps1") -Force
+    $updMatch = [regex]::Match($url, '^(https://[A-Za-z0-9.-]+)/.*files_([A-Za-z0-9_]+)\.html')
+    if ($updMatch.Success) {
+        @{ server = $updMatch.Groups[1].Value; station = $updMatch.Groups[2].Value } | ConvertTo-Json |
+            Set-Content -Path (Join-Path $updHome "updater.json") -Encoding ASCII
+        try {
+            $updActie = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
+                -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $updHome "updater.ps1") + '"')
+            $updStart = New-ScheduledTaskTrigger -AtStartup
+            $updStart.Delay = "PT2M"
+            $updHerhaal = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 10)
+            $updPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+            $updSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+                -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+            Register-ScheduledTask -TaskName "FD Kiosk Updater" -Action $updActie -Trigger @($updStart, $updHerhaal) `
+                -Principal $updPrincipal -Settings $updSettings -Force `
+                -Description "Haalt updates voor de FD Kiosk op (doelversie van de Admin-pagina)" | Out-Null
+            Write-Host "[OK] Updater geinstalleerd (taak 'FD Kiosk Updater')" -ForegroundColor Green
+        } catch {
+            Write-Host "[!] Updater-taak niet aangemaakt: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "[!] Updater niet ingesteld: dit is geen gewone stationpagina" -ForegroundColor Yellow
+    }
+}
+
 # 4. Chrome controleren
 $chrome = @(
     "C:\Program Files\Google\Chrome\Application\chrome.exe",
