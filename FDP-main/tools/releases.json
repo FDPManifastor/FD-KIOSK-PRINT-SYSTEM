@@ -2,6 +2,20 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.16",
+      "date": "2026-12-16",
+      "title": "Printen vanuit je downloads, zonder terug naar de kiosk",
+      "pc": true,
+      "items": [
+        "Mijn downloads: bestanden aanvinken, kleur, zijden en aantal kiezen en Printen, terwijl de klant in WhatsApp of zijn mail blijft (PDF en foto's)",
+        "Per bestand zie je de voortgang: in de wachtrij, bezig met printen, geprint of mislukt",
+        "Geen pop-up meer bij elke download en de kiosk springt niet meer naar voren; 'Naar de kiosk' is er voor A3, pagina's kiezen en Word-bestanden",
+        "Knoppenblok in de huisstijl, te verslepen, en met 'Kleiner' blijft alleen de Kiosk-knop over",
+        "Terugknop op de andere stations ook in de huisstijl en te verslepen",
+        "Printscherm (Copy 1): snelkeuze 5, 10, 25 en 50 voor het aantal"
+      ]
+    },
+    {
       "version": "2026.12.15-5",
       "date": "2026-12-15",
       "title": "Admin: werkende versies bewaren",

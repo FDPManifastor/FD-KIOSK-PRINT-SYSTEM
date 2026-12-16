@@ -1506,6 +1506,7 @@ function cleanCounters(raw) {
 // Het bestand komt bij de bestanden van de klant en de kioskpagina opent direct
 // "Controleer je print" (openFile in /station/status, bevestigd met /station/opened).
 // POST /kiosk-agent/upload/:folder   headers: x-printer-key, x-file-name (URL-gecodeerd)
+//   optioneel x-open: 0 = het printscherm niet openen (bij meer bestanden tegelijk)
 // ---------------------------------------------------------------------------
 const pendingOpenFiles = new Map(); // folder -> { id, name, at }
 
@@ -1553,8 +1554,11 @@ app.post('/kiosk-agent/upload/:folder', express.raw({ type: () => true, limit: '
     const owner = activeSessionOwners.get(folder);
     if (owner) fileOwners.set(buildFileKey(folder, name), owner);
     const id = crypto.randomBytes(6).toString('hex');
-    pendingOpenFiles.set(folder, { id, name, at: Date.now() });
-    return res.json({ ok: true, file: name, id });
+    // x-open: 0 = alleen bij de bestanden zetten (de klant stuurt er meer tegelijk);
+    // anders opent de kiosk meteen "Controleer je print" voor dit bestand.
+    const open = String(req.get('x-open') || '1') !== '0';
+    if (open) pendingOpenFiles.set(folder, { id, name, at: Date.now() });
+    return res.json({ ok: true, file: name, id, open });
   } catch (error) {
     return res.status(500).json({ error: 'Opslaan mislukt.' });
   }

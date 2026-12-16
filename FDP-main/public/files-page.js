@@ -499,6 +499,10 @@
         // Aantal typen (fastPrint): tik op het getal, dan cijfertoetsen.
         + '#fdp-hot .h-num--edit{height:74px;border-radius:18px;border:3px dashed #059669;background:#ecfdf5;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font:inherit;font-size:2rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-num--edit b{font-weight:800}'
+        // Snelkeuze voor het aantal: klanten tikten tot 38 keer op + (analyse 16 dec).
+        + '#fdp-hot .h-quick{display:flex;gap:8px;margin-top:10px}'
+        + '#fdp-hot .h-qbtn{flex:1 1 0;min-width:0;min-height:54px;border-radius:14px;border:2px solid #d4d4d8;background:#fff;color:#18181b;font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer}'
+        + '#fdp-hot .h-qbtn[aria-pressed="true"]{border-color:#059669;background:#ecfdf5}'
         + '#fdp-hot .h-kp-hint{margin:8px 0 0;font-size:1rem;font-weight:700;color:#047857}'
         + '#fdp-hot .h-kp{position:absolute;inset:0;z-index:3;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center}'
         + '#fdp-hot .h-kp[hidden]{display:none}'
@@ -572,7 +576,9 @@
               + '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'
             : '<span class="h-num" data-num="copies">1</span>')
           + '<button type="button" class="h-btn" data-step="copies" data-delta="1" aria-label="' + text.more + '">+</button></div>'
-          + (fast ? '<p class="h-kp-hint">' + text.typeHint + '</p>' : '') + '</div>'
+          + (fast ? '<div class="h-quick" role="group" aria-label="' + text.copies + '">'
+            + [5, 10, 25, 50].map(function (n) { return '<button type="button" class="h-qbtn" data-quick="' + n + '">' + n + '</button>'; }).join('')
+            + '</div><p class="h-kp-hint">' + text.typeHint + '</p>' : '') + '</div>'
         : '<div></div>')
       + (fixed ? '<div></div>' : '<div class="h-row"><span class="h-label">' + text.paper + '</span><div class="h-chips">'
       + papers.map(function (p) { return chip('paper', p, p.toUpperCase()); }).join('') + '</div></div>')
@@ -650,6 +656,9 @@
       }
       const num = overlay.querySelector('[data-num="copies"]');
       if (num) num.textContent = String(state.copies);
+      overlay.querySelectorAll('[data-quick]').forEach(function (button) {
+        button.setAttribute('aria-pressed', Number(button.getAttribute('data-quick')) === state.copies ? 'true' : 'false');
+      });
       overlay.querySelectorAll('[data-step="copies"]').forEach(function (button) {
         button.disabled = Number(button.getAttribute('data-delta')) < 0 ? state.copies <= 1 : state.copies >= maxCopies;
       });
@@ -1047,6 +1056,14 @@
           } else {
             state[group] = group === 'paper' || group === 'scale' ? value : Number(value);
           }
+          render();
+          scheduleUpdate(150);
+          return;
+        }
+
+        const quick = target.closest('[data-quick]');
+        if (quick) {
+          state.copies = Math.min(maxCopies, Math.max(1, Number(quick.getAttribute('data-quick')) || 1));
           render();
           scheduleUpdate(150);
           return;

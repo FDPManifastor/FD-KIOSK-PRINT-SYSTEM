@@ -6,6 +6,8 @@
 #     Met snel printen (fastPrint) is het het origineel met de opdracht in de naam:
 #     FDP2__KL_A4_Enkelzijdig__copy1__20261215-211530-123__c5__p1-3+5__fit.pdf
 #     (5 exemplaren, pagina 1-3 en 5, passend; 'shrink' = ware grootte).
+#     De terugknop (Mijn downloads > Printen) zet zo'n bestand rechtstreeks in de
+#     profielmap; dat mag ook een foto zijn (.jpg, .png).
 #  2. Dit script zet hem in de map van dat profiel (bijv. ZW_A4_Dubbelzijdig).
 #  3. Elke profielmap wordt geprint naar zijn eigen Windows-printerwachtrij, met
 #     SumatraPDF en vaste instellingen (papier, kleur, enkel-/dubbelzijdig).
@@ -66,7 +68,7 @@ foreach ($dir in @($inbox, $busy, $done, $failed) + @($profiles.Keys | ForEach-O
 $namePattern = '^FDP2?__([A-Za-z0-9_]+?)__.*\.pdf$'
 # Snel printen (fastPrint): het origineel met de opdracht in de naam, bijv.
 # FDP2__KL_A4_Dubbelzijdig__copy1__20261215-211530-123__c5__p1-3+5__fit.pdf
-$ticketPattern = '__(\d{8}-\d{6}-\d{3})__c(\d{1,2})__p(all|[0-9+\-]{1,200})__(fit|shrink)\.pdf$'
+$ticketPattern = '__(\d{8}-\d{6}-\d{3})__c(\d{1,2})__p(all|[0-9+\-]{1,200})__(fit|shrink)\.(?:pdf|jpe?g|png)$'
 $script:directPdf = $false
 
 # Is het bestand helemaal geschreven (niet meer in gebruik door Chrome)?
@@ -186,7 +188,7 @@ function Invoke-PrintFile([string]$key, $file) {
     $ok = $false
     $reason = ''
     $via = 'SumatraPDF'
-    if ($script:directPdf -and $config.printerIp -and (-not $ticket -or -not $ticket.pages)) {
+    if ($script:directPdf -and $config.printerIp -and ($file.Extension -ieq '.pdf') -and (-not $ticket -or -not $ticket.pages)) {
         $via = 'rechtstreeks'
         try { Send-DirectPdf $working $key $ticket; $ok = $true } catch { $reason = 'rechtstreeks: ' + $_.Exception.Message }
     } elseif (-not (Test-Path $config.sumatra)) {
