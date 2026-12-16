@@ -380,6 +380,7 @@ Add-Drag $formGrip
 Add-Drag $button
 $button.Add_Click({
   if ($script:dragMoved) { return }
+  try {
   # Het mailvenster/tabblad sluiten, de kiosk staat er nog achter.
   $hWnd = $script:target
   if ($hWnd -ne [IntPtr]::Zero -and [FdpWin]::IsWindow($hWnd)) {
@@ -393,6 +394,7 @@ $button.Add_Click({
   }
   $script:target = [IntPtr]::Zero
   $form.Hide()
+  } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) }
 })
 
 # ---------------------------------------------------------------- 2. knoppenblok
@@ -437,12 +439,14 @@ function Set-BarLayout {
 }
 Set-BarLayout
 
-$barBack.Add_Click({ if ($script:dragMoved) { return }; Hide-Panel; Go-Kiosk; $bar.Hide() })
+$barBack.Add_Click({ try { if ($script:dragMoved) { return }; Hide-Panel; Go-Kiosk; $bar.Hide() } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
 $barToggle.Add_Click({
   if ($script:dragMoved) { return }
+  try {
   $script:barCompact = -not $script:barCompact
   Hide-Panel
   Set-BarLayout
+  } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) }
 })
 
 # ---------------------------------------------------------------- 3. uitklapvenster (vensters / downloads)
@@ -481,7 +485,7 @@ function Add-PanelTitle([string]$text) {
   $close = New-Button 'Sluiten' $paper $black 11
   $close.Size = New-Object System.Drawing.Size(110, 44)
   $close.Location = New-Object System.Drawing.Point(($panel.Width - 130), 22)
-  $close.Add_Click({ Hide-Panel })
+  $close.Add_Click({ try { Hide-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($close)
 }
 
@@ -507,7 +511,7 @@ function Build-Windows {
   $kiosk = New-Button ($arrow + '  ' + $Label) $black $white 14
   $kiosk.Size = New-Object System.Drawing.Size(560, 64)
   $kiosk.Location = New-Object System.Drawing.Point(20, $y)
-  $kiosk.Add_Click({ Hide-Panel; Go-Kiosk; $bar.Hide() })
+  $kiosk.Add_Click({ try { Hide-Panel; Go-Kiosk; $bar.Hide() } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($kiosk)
   $y += 76
   $active = $script:target
@@ -524,7 +528,7 @@ function Build-Windows {
     $w.Size = New-Object System.Drawing.Size(560, 64)
     $w.Location = New-Object System.Drawing.Point(20, $y)
     $w.Tag = [int64]$entry[0]
-    $w.Add_Click({ Hide-Panel; [FdpWin]::Front([IntPtr][int64]$this.Tag) })
+    $w.Add_Click({ try { Hide-Panel; [FdpWin]::Front([IntPtr][int64]$this.Tag) } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
     $panel.Controls.Add($w)
     $y += 74
   }
@@ -534,10 +538,12 @@ function Build-Windows {
 
 $barWindows.Add_Click({
   if ($script:dragMoved) { return }
+  try {
   if ($script:panelMode -eq 'windows') { Hide-Panel; return }
   Build-Windows
   $script:panelMode = 'windows'
   Show-Panel
+  } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) }
 })
 
 # ---------------------------------------------------------------- 4. Mijn downloads: aanvinken en hier printen
@@ -666,13 +672,13 @@ function Build-Panel {
   # Instellingen: kleur, zijden, aantal
   $y += 6
   $c1 = New-Chip 'Zwart-wit' ($script:optColor -eq 'ZW') 20 $y 136
-  $c1.Add_Click({ $script:optColor = 'ZW'; Build-Panel })
+  $c1.Add_Click({ try { $script:optColor = 'ZW'; Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $c2 = New-Chip 'Kleur' ($script:optColor -eq 'KL') 162 $y 104
-  $c2.Add_Click({ $script:optColor = 'KL'; Build-Panel })
+  $c2.Add_Click({ try { $script:optColor = 'KL'; Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $c3 = New-Chip 'Enkelzijdig' ($script:optSides -eq 'Enkelzijdig') 284 $y 144
-  $c3.Add_Click({ $script:optSides = 'Enkelzijdig'; Build-Panel })
+  $c3.Add_Click({ try { $script:optSides = 'Enkelzijdig'; Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $c4 = New-Chip 'Dubbelzijdig' ($script:optSides -eq 'Dubbelzijdig') 434 $y 146
-  $c4.Add_Click({ $script:optSides = 'Dubbelzijdig'; Build-Panel })
+  $c4.Add_Click({ try { $script:optSides = 'Dubbelzijdig'; Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   foreach ($c in @($c1, $c2, $c3, $c4)) { $panel.Controls.Add($c) }
   $y += 62
   $lbl = New-Object System.Windows.Forms.Label
@@ -685,7 +691,7 @@ function Build-Panel {
   $panel.Controls.Add($lbl)
   $minus = New-Chip '-' $false 104 $y 56
   $minus.Font = New-Font 16 $true
-  $minus.Add_Click({ $script:optCopies = [math]::Max(1, $script:optCopies - 1); Build-Panel })
+  $minus.Add_Click({ try { $script:optCopies = [math]::Max(1, $script:optCopies - 1); Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($minus)
   $num = New-Object System.Windows.Forms.Label
   $num.Text = [string]$script:optCopies
@@ -697,13 +703,13 @@ function Build-Panel {
   $panel.Controls.Add($num)
   $plus = New-Chip '+' $false 224 $y 56
   $plus.Font = New-Font 16 $true
-  $plus.Add_Click({ $script:optCopies = [math]::Min(99, $script:optCopies + 1); Build-Panel })
+  $plus.Add_Click({ try { $script:optCopies = [math]::Min(99, $script:optCopies + 1); Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($plus)
   $qx = 296
   foreach ($n in 5, 10, 25) {
     $q = New-Chip ([string]$n) ($script:optCopies -eq $n) $qx $y 62
     $q.Tag = $n
-    $q.Add_Click({ $script:optCopies = [int]$this.Tag; Build-Panel })
+    $q.Add_Click({ try { $script:optCopies = [int]$this.Tag; Build-Panel } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
     $panel.Controls.Add($q)
     $qx += 70
   }
@@ -730,14 +736,14 @@ function Build-Panel {
   $toKiosk.Size = New-Object System.Drawing.Size(190, 68)
   $toKiosk.Location = New-Object System.Drawing.Point(20, $y)
   $toKiosk.Enabled = ($count -gt 0 -and -not $script:sending)
-  $toKiosk.Add_Click({ Send-Selected })
+  $toKiosk.Add_Click({ try { Send-Selected } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($toKiosk)
   $go = New-Button $(if ($count -gt 0) { "Printen ($count)" } else { 'Printen' }) $black $white 16
   $go.Size = New-Object System.Drawing.Size(358, 68)
   $go.Location = New-Object System.Drawing.Point(222, $y)
   $go.Enabled = ($count -gt 0)
   if ($count -eq 0) { $go.BackColor = $line }
-  $go.Add_Click({ Print-Selected })
+  $go.Add_Click({ try { Print-Selected } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
   $panel.Controls.Add($go)
   $y += 78
   $foot = New-Object System.Windows.Forms.Label
@@ -759,8 +765,10 @@ function Open-Downloads {
 
 $barDownloads.Add_Click({
   if ($script:dragMoved) { return }
+  try {
   if ($script:panelMode -eq 'downloads') { Hide-Panel; return }
   Open-Downloads
+  } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) }
 })
 
 # Printen zonder de website te verlaten: kopie in de printmap van het profiel, met de
@@ -975,7 +983,11 @@ $timer.Add_Tick({
       } catch { }
     }
     if ($script:sending -and [FdpNet]::UploadDone) { Finish-Send }
-    if ($script:dragDown) { return }
+    if ($script:dragDown) {
+      # Muisknop losgelaten zonder dat het venster dat merkte? Dan is het slepen voorbij.
+      if ([System.Windows.Forms.Control]::MouseButtons -ne [System.Windows.Forms.MouseButtons]::Left) { $script:dragDown = $false; $script:dragMoved = $false }
+      else { return }
+    }
     if ($script:enabled -and ($script:tick % 2) -eq 1) { try { Update-Jobs } catch { } }
 
     $hWnd = [FdpWin]::GetForegroundWindow()
