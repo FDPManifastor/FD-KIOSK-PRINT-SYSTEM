@@ -407,6 +407,7 @@
       pageN: function (n) { return 'Page ' + n; },
       chosen: function (list, total) { return list.length === total ? 'All pages' : (list.length === 1 ? 'Page ' : 'Pages ') + list.join(', '); },
       busy: 'Preparing preview…', failed: 'The preview could not be prepared. Try another setting or ask staff.',
+      damaged: 'This file cannot be read. It may be damaged. Please ask at the counter.',
       summary: function (pages, sheets) { return (pages === 1 ? '1 page' : pages + ' pages') + ' on ' + (sheets === 1 ? '1 sheet' : sheets + ' sheets'); },
       typeCount: 'Type a number', typeHint: 'Tap the number to type it', kpTitle: 'How many copies?', kpClear: 'Clear', kpOk: 'OK', kpMax: 'At most 99',
       print: 'Print', cancel: 'Cancel', sending: 'Sending to the printer…', sentShort: 'Sent ✓',
@@ -426,6 +427,7 @@
       pageN: function (n) { return 'Pagina ' + n; },
       chosen: function (list, total) { return list.length === total ? "Alle pagina's" : (list.length === 1 ? 'Pagina ' : "Pagina's ") + list.join(', '); },
       busy: 'Voorbeeld wordt gemaakt…', failed: 'Het voorbeeld lukte niet. Kies een andere instelling of vraag het personeel.',
+      damaged: 'Dit bestand kan niet gelezen worden. Het is mogelijk beschadigd. Vraag hulp bij de balie.',
       summary: function (pages, sheets) { return (pages === 1 ? '1 pagina' : pages + " pagina's") + ' op ' + (sheets === 1 ? '1 vel' : sheets + ' vellen'); },
       typeCount: 'Aantal typen', typeHint: 'Tik op het getal om zelf te typen', kpTitle: 'Hoeveel exemplaren?', kpClear: 'Wissen', kpOk: 'OK', kpMax: 'Maximaal 99',
       print: 'Printen', cancel: 'Annuleren', sending: 'Je print gaat naar de printer…', sentShort: 'Verstuurd ✓',
@@ -523,6 +525,7 @@
         + '#fdp-hot .h-pv-nav{display:flex;align-items:center;justify-content:center;gap:16px}'
         + '#fdp-hot .h-pv-nav span{min-width:220px;text-align:center;font-size:1.15rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-note{min-height:1.5em;margin:8px 0 0;font-size:1.1rem;font-weight:700;color:#b45309}'
+        + '#fdp-hot .h-note--bad{font-size:1.45rem;color:#fff;background:#ED1C24;border-radius:12px;padding:12px 16px}'
         + '#fdp-hot .h-bar{display:flex;align-items:center;gap:18px;padding:14px 26px 20px;border-top:1px solid #f4f4f5;margin-top:8px}'
         + '#fdp-hot .h-sum{flex:1;font-size:1.4rem;font-weight:800;color:#18181b}'
         + '#fdp-hot .h-big{min-height:80px;min-width:220px;border:0;border-radius:999px;font-size:1.4rem;font-weight:800;cursor:pointer;padding:0 36px}'
@@ -805,6 +808,7 @@
     async function update() {
       if (finished) return;
       const mine = ++request;
+      note.classList.remove('h-note--bad');
       const duplex = state.sides === 2 && duplexAllowed();
       const size = state.perSheet === 4 ? 'quarter' : state.perSheet === 2 ? 'half' : 'full';
       const spec = pagesSpec();
@@ -853,7 +857,11 @@
           headers: { 'Content-Type': 'application/pdf' },
           body: await originalBlob()
         });
-        if (!response.ok) throw new Error('Status ' + response.status);
+        if (!response.ok) {
+          const failure = new Error('Status ' + response.status);
+          failure.status = response.status;
+          throw failure;
+        }
         const blob = await response.blob();
         const info = {
           sides: Number(response.headers.get('X-Printed-Sides')) || 0,
@@ -869,7 +877,10 @@
       } catch (error) {
         console.error('Hot folder preview error:', error);
         if (mine !== request || finished) return;
-        note.textContent = text.failed;
+        // 422 = de server kan het bestand niet lezen (beschadigde PDF): zeg dat duidelijk.
+        const unreadable = error && error.status === 422 && !!stationInfo.damagedNotice;
+        note.textContent = unreadable ? text.damaged : text.failed;
+        note.classList.toggle('h-note--bad', unreadable);
         lastInfo = null;
         render();
       }
