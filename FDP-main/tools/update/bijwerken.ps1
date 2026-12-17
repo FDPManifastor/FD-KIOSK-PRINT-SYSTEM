@@ -10,6 +10,22 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $titel = 'FD Kiosk bijwerken'
 $done = New-Object System.Collections.Generic.List[string]
 
+# Een taak starten. Staat hij uitgeschakeld (in Taakplanner), dan eerst weer aanzetten:
+# anders stopt het bijwerken halverwege en draait het printscript niet meer.
+# Lukt het starten niet, dan gaat het bijwerken door en staat het in de melding.
+function Start-KioskTask([string]$name) {
+    try {
+        $t = Get-ScheduledTask -TaskName $name -ErrorAction Stop
+        if ([string]$t.State -eq 'Disabled') {
+            Enable-ScheduledTask -TaskName $name -ErrorAction Stop | Out-Null
+            $done.Add("taak $name stond uit, weer aangezet")
+        }
+        Start-ScheduledTask -TaskName $name -ErrorAction Stop
+    } catch {
+        $done.Add("taak $name NIET gestart (" + $_.Exception.Message + ")")
+    }
+}
+
 try {
     if (-not (Test-Path 'C:\kiosk\kiosk.ps1')) {
         throw 'Deze pc heeft nog geen kiosk. Gebruik eerst FD-Kiosk-installatie (Installeren.bat).'
@@ -101,7 +117,7 @@ try {
                 ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             # Even wachten: anders ziet Windows de oude taak nog als bezig en start hij de nieuwe niet.
             Start-Sleep -Seconds 3
-            Start-ScheduledTask -TaskName $task
+            Start-KioskTask $task
         }
     }
 
@@ -145,13 +161,13 @@ try {
             Where-Object { $_.CommandLine -like '*chrome-profiel*' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Seconds 3
-        Start-ScheduledTask -TaskName 'FD Kiosk'
+        Start-KioskTask 'FD Kiosk'
         $done.Add('kiosk herstart')
     }
     if (Get-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue) {
         try { Stop-ScheduledTask -TaskName 'FD Kiosk Terugknop' -ErrorAction SilentlyContinue } catch { }
         Start-Sleep -Seconds 3
-        Start-ScheduledTask -TaskName 'FD Kiosk Terugknop'
+        Start-KioskTask 'FD Kiosk Terugknop'
         $done.Add('terugknop herstart')
     }
 

@@ -2,6 +2,16 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.17.2",
+      "date": "2026-12-17",
+      "title": "Bijwerken stopt niet meer op een uitgeschakelde taak",
+      "pc": true,
+      "items": [
+        "Stond een taak van de kiosk uit in Taakplanner, dan stopte Bijwerken met 'De taak is uitgeschakeld'. Bijwerken zet zo'n taak nu weer aan en gaat door",
+        "Lukt het starten van een taak niet, dan staat dat in de melding aan het eind"
+      ]
+    },
+    {
       "version": "2026.12.17",
       "date": "2026-12-17",
       "title": "WhatsApp en mail blijven open als je teruggaat naar de kiosk",
