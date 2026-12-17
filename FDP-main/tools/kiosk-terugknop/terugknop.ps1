@@ -100,6 +100,16 @@ public static class FdpWin {
     if (IsIconic(hWnd)) ShowWindow(hWnd, 9);
     SetForegroundWindow(hWnd);
   }
+
+  // Naar voren halen zonder dat de klant net op een venster van ons heeft geklikt:
+  // Windows weigert dat soms. Een losse Alt-toets geeft ons het recht.
+  public static void FrontHard(IntPtr hWnd) {
+    if (IsIconic(hWnd)) ShowWindow(hWnd, 9);
+    if (SetForegroundWindow(hWnd) && GetForegroundWindow() == hWnd) return;
+    keybd_event(0x12, 0, 0, UIntPtr.Zero);
+    keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    SetForegroundWindow(hWnd);
+  }
 }
 
 // Netwerk op de achtergrond, zodat de knoppen nooit vastlopen.
@@ -262,8 +272,9 @@ function Find-KioskWindow {
   return [IntPtr]::Zero
 }
 
-# Terug naar de kiosk: het kioskvenster naar voren; is de kiosk een tabblad in
-# hetzelfde venster (geen eigen venster te vinden), dan dat tabblad sluiten (Ctrl+W).
+# Terug naar de kiosk: het kioskvenster naar voren. WhatsApp, mail e.d. blijven open
+# in hun eigen venster (zie openSiteWindow in files-page.js). Alleen als de kiosk geen
+# eigen venster heeft (site als tabblad in het kioskvenster) sluit Ctrl+W dat tabblad.
 function Go-Kiosk {
   $kiosk = Find-KioskWindow
   if ($kiosk -ne [IntPtr]::Zero) {
@@ -406,13 +417,13 @@ $barGrip = New-Grip 112 26 $black
 $barGrip.Location = New-Object System.Drawing.Point(0, 2)
 $bar.Controls.Add($barGrip)
 $bar.Controls.Add((New-Line 36 3 38 30))
-$barBack = New-Button ($arrow + [Environment]::NewLine + 'Kiosk') $white $black 13
+$barBack = New-Button ($arrow + ' Terug' + [Environment]::NewLine + 'naar kiosk') $white $black 11
 $barBack.Size = New-Object System.Drawing.Size(96, 84)
 $barBack.Location = New-Object System.Drawing.Point(8, 42)
 $barBack.FlatAppearance.MouseDownBackColor = $paper
 $barBack.FlatAppearance.MouseOverBackColor = $paper
 $bar.Controls.Add($barBack)
-$barWindows = New-Button 'Vensters' $ink $white 11
+$barWindows = New-Button ('Open' + [Environment]::NewLine + "pagina's") $ink $white 11
 $barWindows.Size = New-Object System.Drawing.Size(96, 76)
 $barWindows.Location = New-Object System.Drawing.Point(8, 134)
 $bar.Controls.Add($barWindows)
@@ -506,9 +517,9 @@ function Get-OpenWindows {
 function Build-Windows {
   $panel.SuspendLayout()
   Clear-PanelControls
-  Add-PanelTitle 'Open vensters'
+  Add-PanelTitle "Open pagina's"
   $y = 86
-  $kiosk = New-Button ($arrow + '  ' + $Label) $black $white 14
+  $kiosk = New-Button ($arrow + '  Terug naar kiosk') $black $white 14
   $kiosk.Size = New-Object System.Drawing.Size(560, 64)
   $kiosk.Location = New-Object System.Drawing.Point(20, $y)
   $kiosk.Add_Click({ try { Hide-Panel; Go-Kiosk; $bar.Hide() } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
@@ -518,18 +529,40 @@ function Build-Windows {
   $windows = Get-OpenWindows
   foreach ($entry in $windows) {
     $text = $entry[1] -replace ' - Google Chrome$', ''
-    if ($text.Length -gt 42) { $text = $text.Substring(0, 41) + '...' }
+    if ($text.Length -gt 32) { $text = $text.Substring(0, 31) + '...' }
     $isActive = ($entry[0] -eq $active)
     $w = New-Button $text $(if ($isActive) { $paper } else { $white }) $black 14
     $w.FlatAppearance.BorderSize = 2
     $w.FlatAppearance.BorderColor = $line
     $w.TextAlign = 'MiddleLeft'
     $w.Padding = New-Object System.Windows.Forms.Padding(16, 0, 0, 0)
-    $w.Size = New-Object System.Drawing.Size(560, 64)
+    $w.Size = New-Object System.Drawing.Size(446, 64)
     $w.Location = New-Object System.Drawing.Point(20, $y)
     $w.Tag = [int64]$entry[0]
     $w.Add_Click({ try { Hide-Panel; [FdpWin]::Front([IntPtr][int64]$this.Tag) } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) } })
     $panel.Controls.Add($w)
+    # Sluiten: Ctrl+W in dat venster (sluit de pagina; was het de laatste, dan het venster).
+    $x = New-Button 'Sluiten' $paper $black 11
+    $x.FlatAppearance.BorderSize = 2
+    $x.FlatAppearance.BorderColor = $line
+    $x.Size = New-Object System.Drawing.Size(106, 64)
+    $x.Location = New-Object System.Drawing.Point(474, $y)
+    $x.Tag = [int64]$entry[0]
+    $x.Add_Click({
+      try {
+        $h = [IntPtr][int64]$this.Tag
+        Hide-Panel
+        if ([FdpWin]::IsWindow($h) -and ([FdpWin]::Title($h) -notlike "*$KioskTitle*")) {
+          [FdpWin]::Front($h)
+          Start-Sleep -Milliseconds 150
+          if ([FdpWin]::GetForegroundWindow() -eq $h) {
+            [FdpWin]::CtrlW()
+            Write-Log ('Pagina gesloten: ' + [FdpWin]::Title($h))
+          }
+        }
+      } catch { Write-Log ('Fout bij klik: ' + $_.Exception.Message) }
+    })
+    $panel.Controls.Add($x)
     $y += 74
   }
   $panel.Height = $y + 14
@@ -932,6 +965,35 @@ function Scan-Downloads([bool]$outside) {
   }
 }
 
+# Signaal van de kioskpagina: "[venster:<site>]" in de titel van het kioskvenster.
+# Bekend venster van die site -> naar voren. Anders: het eerstvolgende nieuwe venster
+# hoort bij die site.
+$script:sites = @{}
+$script:signalSeen = ''
+$script:sitePending = ''
+$script:sitePendingTick = 0
+function Watch-Signal {
+  $k = Find-KioskWindow
+  if ($k -eq [IntPtr]::Zero) { return }
+  $m = [regex]::Match([FdpWin]::Title($k), '\[venster:([a-z0-9]+)\]')
+  if (-not $m.Success) { $script:signalSeen = ''; return }
+  $key = $m.Groups[1].Value
+  if ($script:signalSeen -eq $key) { return }
+  $script:signalSeen = $key
+  $known = $script:sites[$key]
+  if ($known -and [FdpWin]::IsWindow([IntPtr][int64]$known)) {
+    $script:sitePending = ''
+    if ([FdpWin]::GetForegroundWindow() -ne [IntPtr][int64]$known) {
+      [FdpWin]::FrontHard([IntPtr][int64]$known)
+      Write-Log "Venster naar voren: $key"
+    }
+  } else {
+    $script:sites.Remove($key)
+    $script:sitePending = $key
+    $script:sitePendingTick = $script:tick
+  }
+}
+
 function Place-Bar {
   if ($script:barPos) { return }
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -979,7 +1041,7 @@ $timer.Add_Tick({
         $on = [bool]$data.downloadPrint -and [bool]$printerKey
         if ($on -ne $script:enabled) { Write-Log ("Kioskbalk " + $(if ($on) { 'aan' } else { 'uit' })) }
         $script:enabled = $on
-        if ([string]$data.status -eq 'idle' -and -not $script:dragDown) { Reset-Layout; $script:optColor = 'ZW'; $script:optSides = 'Enkelzijdig'; $script:optCopies = 1 }
+        if ([string]$data.status -eq 'idle' -and -not $script:dragDown) { Reset-Layout; $script:sites = @{}; $script:sitePending = ''; $script:optColor = 'ZW'; $script:optSides = 'Enkelzijdig'; $script:optCopies = 1 }
       } catch { }
     }
     if ($script:sending -and [FdpNet]::UploadDone) { Finish-Send }
@@ -1014,6 +1076,15 @@ $timer.Add_Tick({
     }
 
     if ($form.Visible) { $form.Hide() }
+    try { Watch-Signal } catch { }
+    if ($outside -and $script:sitePending) {
+      if (($script:tick - $script:sitePendingTick) -gt 50) { $script:sitePending = '' }
+      elseif (-not ($script:sites.Values -contains [int64]$hWnd)) {
+        $script:sites[$script:sitePending] = [int64]$hWnd
+        Write-Log ("Nieuw venster: " + $script:sitePending)
+        $script:sitePending = ''
+      }
+    }
     if (($script:tick % 2) -eq 0) {
       try { Scan-Downloads $outside } catch {
         if ($script:scanError -ne $_.Exception.Message) { $script:scanError = $_.Exception.Message; Write-Log ('Downloads zoeken: ' + $script:scanError) }

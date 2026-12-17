@@ -2,6 +2,17 @@
   "_uitleg": "Wijzigingen voor de Admin-pagina (nieuwste bovenaan). 'pc: true' = er is iets veranderd aan de kiosk-pc (installatie of update-pakket nodig); anders alleen de website (deploy is genoeg).",
   "releases": [
     {
+      "version": "2026.12.17",
+      "date": "2026-12-17",
+      "title": "WhatsApp en mail blijven open als je teruggaat naar de kiosk",
+      "pc": true,
+      "items": [
+        "Copy 1: elke website (WhatsApp, Hotmail, Gmail) opent in een eigen venster en blijft open tot de klant het sluit of de sessie eindigt",
+        "Terug naar de kiosk sluit niets meer; nog een keer op WhatsApp of Hotmail drukken haalt het open venster weer naar voren",
+        "Knop heet nu 'Terug naar kiosk'; 'Vensters' heet 'Open pagina's' en heeft per pagina een knop Sluiten"
+      ]
+    },
+    {
       "version": "2026.12.16",
       "date": "2026-12-16",
       "title": "Printen vanuit je downloads, zonder terug naar de kiosk",

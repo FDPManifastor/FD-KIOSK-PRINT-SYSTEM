@@ -1487,6 +1487,60 @@
     ].join('');
 
     fallbackContainer.appendChild(fallbackBlock);
+    fallbackBlock.addEventListener('click', function (event) {
+      const link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link) return;
+      if (openSiteWindow(link.getAttribute('href'))) event.preventDefault();
+    });
+  }
+
+  // Eigen venster per website (stations met downloadPrint).
+  // Elke site (WhatsApp, Hotmail, ...) krijgt een eigen venster dat open blijft tot de
+  // klant het sluit of de sessie eindigt. Terug naar de kiosk sluit dus niets meer, en
+  // nog een keer op dezelfde knop drukken haalt het bestaande venster weer naar voren.
+  // De venstertitel krijgt kort "[venster:<site>]": de knoppenbalk op de pc
+  // (terugknop.ps1) leest dat en haalt het venster ook zelf naar voren.
+  const siteWindows = {};
+  let siteTitleTimer = null;
+
+  function siteKey(href) {
+    try {
+      return new URL(href).hostname.replace(/^www\./, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function signalSiteWindow(key) {
+    const clean = document.title.replace(/ \[venster:[a-z0-9]+\]$/, '');
+    document.title = clean + ' [venster:' + key + ']';
+    if (siteTitleTimer) clearTimeout(siteTitleTimer);
+    siteTitleTimer = setTimeout(function () {
+      document.title = document.title.replace(/ \[venster:[a-z0-9]+\]$/, '');
+    }, 1600);
+  }
+
+  function openSiteWindow(href) {
+    const timerApi = window.FDPStationTimer;
+    const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
+    const key = siteKey(href);
+    if (!station || !station.downloadPrint || !key) return false;
+
+    let win = siteWindows[key];
+    let alive = false;
+    try { alive = !!(win && !win.closed); } catch (error) { alive = false; }
+    if (alive) {
+      signalSiteWindow(key);
+      try { win.focus(); } catch (error) { /* de knoppenbalk haalt het venster naar voren */ }
+      return true;
+    }
+
+    win = window.open(href, 'fdp_' + key, 'popup=yes');
+    if (!win) return false;
+    try { win.opener = null; } catch (error) { /* negeer */ }
+    siteWindows[key] = win;
+    signalSiteWindow(key);
+    return true;
   }
 
   function fillTemplate(template, variables) {
