@@ -40,9 +40,9 @@
   },
   "stations": [
     { "folder": "copy1", "label": "COPY 1", "name": "AMSTERDAM COPY 1", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "fastPrint": true, "downloadPrint": true, "freshChrome": true, "autoUpdate": true },
-    { "folder": "copy2", "label": "COPY 2", "name": "AMSTERDAM COPY 2", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
-    { "folder": "copy3", "label": "COPY 3", "name": "AMSTERDAM COPY 3", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
-    { "folder": "copy4", "label": "COPY 4", "name": "AMSTERDAM COPY 4", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
+    { "folder": "copy2", "label": "COPY 2", "name": "AMSTERDAM COPY 2", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "fastPrint": true, "downloadPrint": true, "freshChrome": true, "autoUpdate": true },
+    { "folder": "copy3", "label": "COPY 3", "name": "AMSTERDAM COPY 3", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "fastPrint": true, "downloadPrint": true, "freshChrome": true, "autoUpdate": true },
+    { "folder": "copy4", "label": "COPY 4", "name": "AMSTERDAM COPY 4", "location": "amsterdam", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "fastPrint": true, "downloadPrint": true, "freshChrome": true, "autoUpdate": true },
     { "folder": "utrecht_copy1", "label": "UTRECHT COPY 1", "location": "utrecht", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
     { "folder": "utrecht_copy2", "label": "UTRECHT COPY 2", "location": "utrecht", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
     { "folder": "utrecht_copy3", "label": "UTRECHT COPY 3", "location": "utrecht", "printCopies": true, "printCounting": true, "hotFolderPrint": true, "autoUpdate": true },
