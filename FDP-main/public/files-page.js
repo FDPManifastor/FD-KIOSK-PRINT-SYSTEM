@@ -1524,7 +1524,10 @@
     const timerApi = window.FDPStationTimer;
     const station = timerApi && timerApi.getStation ? timerApi.getStation() : null;
     const key = siteKey(href);
-    if (!station || !station.downloadPrint || !key) return false;
+    // Uitgezet op 19 dec: een eigen venster geeft de klant een gewoon Chrome-venster waarmee
+    // hij naar andere websites kan en de kiosk omzeilt. Sites openen weer in het kioskvenster
+    // zelf. Alleen een station met siteWindows in stations.json krijgt nog een eigen venster.
+    if (!station || !station.downloadPrint || !station.siteWindows || !key) return false;
 
     let win = siteWindows[key];
     let alive = false;
